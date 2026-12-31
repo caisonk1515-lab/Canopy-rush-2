@@ -186,8 +186,8 @@ monsterMat.bumpScale=.045;monsterMat.needsUpdate=true;
 
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,19);
 camera.position.set(0,1.62,0);player.add(camera);
-// Render body in world space and sync it to the moving player root.
-const avatar=new THREE.Group();scene.add(avatar);
+// Keep the body in the same moving coordinate space as the player and camera.
+const avatar=new THREE.Group();player.add(avatar);
 // Scare face is attached to the headset camera so it fills the view briefly in VR.
 const scareGroup=new THREE.Group();camera.add(scareGroup);scareGroup.position.set(0,-.02,-.58);scareGroup.visible=false;
 const scareHead=new THREE.Mesh(new THREE.SphereGeometry(.31,24,18),monsterMat);scareHead.scale.set(1.2,1.08,.72);scareGroup.add(scareHead);
@@ -244,8 +244,8 @@ for(let i=0;i<2;i++){
 }
 // Articulated arms with controller-grip tracking in VR.
 const armPivots=[],armParts=[],handMeshes=[];
-const controllerGrips=[renderer.xr.getControllerGrip(0),renderer.xr.getControllerGrip(1)];
-controllerGrips.forEach(grip=>scene.add(grip));
+const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];
+controllers.forEach(controller=>scene.add(controller));
 for(let i=0;i<2;i++){
  const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.072,.30,5,10),playerMat);
  const forearm=new THREE.Mesh(new THREE.CapsuleGeometry(.061,.28,5,10),playerMat);
