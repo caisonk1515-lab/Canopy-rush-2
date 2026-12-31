@@ -86,7 +86,11 @@ for(let r=5;r<=19;r+=4){const ring=new THREE.Mesh(new THREE.RingGeometry(r,r+.03
 // Low-poly forest and playable colliders.
 const trunkColliders=[];
 const horizontalColliders=[];
+const rockColliders=[];
+const crownColliders=[];
 const PLAYER_RADIUS=.34;
+const HAND_RADIUS=.30;
+const MAX_HORIZONTAL_SPEED=10.5;
 const PLAYER_BODY_HEIGHT=1.65;
 function addTree(x,z,h=8,r=.56,variant=0){
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(r*.82,r,h,9),barkMat); trunk.position.set(x,h/2,z); scene.add(trunk);
@@ -95,6 +99,7 @@ function addTree(x,z,h=8,r=.56,variant=0){
     const y=h*(.63+i*.14), s=2.1-i*.26;
     const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(s,1),[leaf1,leaf2,leaf3][(variant+i)%3]);
     crown.position.set(x+Math.sin(i*2+variant)*.55,y,z+Math.cos(i*2+variant)*.45); crown.scale.set(1.18,.86,1.08); scene.add(crown);
+    crownColliders.push({x:crown.position.x,y:crown.position.y,z:crown.position.z,rx:s*1.18,ry:s*.86,rz:s*1.08});
   }
   // branches as logs, intentionally reachable for hand-push movement
   const branch=new THREE.Mesh(new THREE.CylinderGeometry(.22,.31,2.65,8),barkLite); branch.position.set(x+1.15,h*.63,z); branch.rotation.z=Math.PI/2-.12; scene.add(branch);
@@ -106,13 +111,18 @@ function addTree(x,z,h=8,r=.56,variant=0){
  [-10,-8,10,.72,0],[9,-9,9,.7,1],[-12,7,8,.65,2],[12,8,10,.72,0],[-3,-13,11,.8,1],[4,2,8,.62,2],[-7,1,8,.62,0],[15,-1,8,.6,1]
 ].forEach(a=>addTree(...a));
 
-function addRock(x,y,z,sx,sy,sz,color=rockMat){const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0),color);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(.2*x,.7*z,.1*x);scene.add(m);return m;}
+function addRock(x,y,z,sx,sy,sz,color=rockMat){
+ const m=new THREE.Mesh(new THREE.DodecahedronGeometry(1,0),color);
+ m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.rotation.set(.2*x,.7*z,.1*x);scene.add(m);
+ rockColliders.push({x,y,z,rx:sx*1.12,ry:sy*1.12,rz:sz*1.12});
+ return m;
+}
 for(let i=0;i<38;i++){
  const a=i/38*Math.PI*2, r=18.4+(i%3)*.55; addRock(Math.cos(a)*r,.55,Math.sin(a)*r,.8+(i%4)*.2,.7+(i%3)*.2,.7, i%3===0?leaf2:rockMat);
 }
 // Climbable boulders and floating stump platforms.
 const boxColliders=[];
-function platform(x,y,z,w,d,h=0.55){const radius=w*.58;const m=new THREE.Mesh(new THREE.CylinderGeometry(w*.56,w*.62,h,7),platformMat);m.position.set(x,y-h/2,z);scene.add(m);const top=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.12,7),barkLite);top.position.set(x,y-.03,z);scene.add(top);boxColliders.push({x,z,r:radius,top:y});}
+function platform(x,y,z,w,d,h=0.55){const radius=w*.58;const m=new THREE.Mesh(new THREE.CylinderGeometry(w*.56,w*.62,h,7),platformMat);m.position.set(x,y-h/2,z);scene.add(m);const top=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.12,7),barkLite);top.position.set(x,y-.03,z);scene.add(top);boxColliders.push({x,z,r:radius,top:y,bottom:y-h});}
 platform(-4,1.55,-4,2.1); platform(4,2.45,-6,2.25); platform(8,1.5,2,2); platform(-8,2.0,3,2.2); platform(1,3.25,-11,2.3);
 // A broad climbable fallen log
 const log = new THREE.Mesh(new THREE.CylinderGeometry(.62,.72,8,10),barkMat); log.rotation.z=Math.PI/2; log.position.set(0,1.1,-2); scene.add(log);
@@ -146,10 +156,8 @@ for(let i=0;i<2;i++){
 }
 // Two grip spaces (controller poses in VR).
 const grips=[renderer.xr.getControllerGrip(0),renderer.xr.getControllerGrip(1)];
-grips.forEach((g,i)=>{player.add(g);g.visible=false;});
-let handsInXRParent=false;
+grips.forEach(g=>{scene.add(g);g.visible=false;});
 const lastHandPos=[new THREE.Vector3(),new THREE.Vector3()];
-const lastHandPlayerPos=[new THREE.Vector3(),new THREE.Vector3()];
 const handWorldPos=[new THREE.Vector3(),new THREE.Vector3()];
 let lastHandInit=[false,false];
 
@@ -178,7 +186,6 @@ function resetPlayer(){
  verticalVelocity=0;vel.set(0,0,0);
  lastHandInit=[false,false];
  lastHandPos.forEach(v=>v.set(0,0,0));
- lastHandPlayerPos.forEach(v=>v.set(0,0,0));
  showToast('Back at the starting spot');
  setStatus(xrActive?'Reset — use the thumbstick or push off the floor':'Reset to start');
 }
@@ -225,64 +232,79 @@ function distanceToSegmentXZ(px,pz,x1,z1,x2,z2){
  return Math.hypot(px-(x1+t*dx),pz-(z1+t*dz));
 }
 function isHandTouching(p){
- // local-floor uses y=0 at the real floor, so hands must get close to y=0.
- if(p.y<.34)return true;
+ // The local-floor origin is the actual floor.
+ if(p.y<.32)return true;
  for(const t of trunkColliders){
-  if(p.y>=t.y0-.18&&p.y<=t.y1+.18&&Math.hypot(p.x-t.x,p.z-t.z)<t.r+.20)return true;
+  if(p.y>=t.y0-HAND_RADIUS&&p.y<=t.y1+HAND_RADIUS&&Math.hypot(p.x-t.x,p.z-t.z)<t.r+HAND_RADIUS)return true;
  }
  for(const h of horizontalColliders){
-  if(Math.abs(p.y-h.y)<h.r+.20&&distanceToSegmentXZ(p.x,p.z,h.x1,h.z1,h.x2,h.z2)<h.r+.22)return true;
+  if(Math.abs(p.y-h.y)<h.r+HAND_RADIUS&&distanceToSegmentXZ(p.x,p.z,h.x1,h.z1,h.x2,h.z2)<h.r+HAND_RADIUS)return true;
  }
  for(const b of boxColliders){
-  if(p.y<b.top+.22&&p.y>b.top-.42&&Math.hypot(p.x-b.x,p.z-b.z)<b.r+.20)return true;
+  if(p.y>b.bottom-HAND_RADIUS&&p.y<b.top+HAND_RADIUS&&Math.hypot(p.x-b.x,p.z-b.z)<b.r+HAND_RADIUS)return true;
  }
- // world boundary is a soft wall
+ for(const r of rockColliders){
+  const dx=(p.x-r.x)/(r.rx+HAND_RADIUS),dz=(p.z-r.z)/(r.rz+HAND_RADIUS);
+  if(Math.abs(p.y-r.y)<r.ry+HAND_RADIUS&&dx*dx+dz*dz<1.15)return true;
+ }
+ for(const q of crownColliders){
+  const dx=(p.x-q.x)/(q.rx+HAND_RADIUS),dy=(p.y-q.y)/(q.ry+HAND_RADIUS),dz=(p.z-q.z)/(q.rz+HAND_RADIUS);
+  if(dx*dx+dy*dy+dz*dz<1.15)return true;
+ }
  if(Math.hypot(p.x,p.z)>21.2)return true;
  return false;
 }
 function clampPush(v){const l=v.length();if(l>.24)v.multiplyScalar(.24/l);return v}
 function updateHands(dt){
  const inXR=renderer.xr.isPresenting;
- const framePlayerPosition=player.position.clone();
- const handDeltas=[new THREE.Vector3(),new THREE.Vector3()];
- const canPush=[false,false];
  for(let i=0;i<2;i++){
   let current;
   if(inXR){
    const grip=grips[i];
-   if(handGroups[i].parent!==grip){player.remove(handGroups[i]);grip.add(handGroups[i]);handGroups[i].position.set(0,0,0);handGroups[i].rotation.set(0,0,0);}
+   if(handGroups[i].parent!==grip){
+    player.remove(handGroups[i]);
+    grip.add(handGroups[i]);
+    handGroups[i].position.set(0,0,0);
+    handGroups[i].rotation.set(0,0,0);
+   }
    handGroups[i].visible=!!grip.visible;
-   const hasPose=grip&&grip.visible;
-   if(hasPose){grip.getWorldPosition(handWorldPos[i]);current=handWorldPos[i].clone();}
-   else{lastHandInit[i]=false;continue;}
+   if(!grip.visible){lastHandInit[i]=false;continue;}
+   grip.getWorldPosition(handWorldPos[i]);
+   current=handWorldPos[i].clone();
   }else{
-   if(handGroups[i].parent!==player){grips[i].remove(handGroups[i]);player.add(handGroups[i]);}
+   if(handGroups[i].parent!==player){
+    if(handGroups[i].parent)handGroups[i].parent.remove(handGroups[i]);
+    player.add(handGroups[i]);
+   }
    handGroups[i].visible=true;
    const side=i===0?-1:1;
    const target=new THREE.Vector3(side*(.48+Math.sin(performance.now()*.0018+i)*.07),1.02+Math.sin(performance.now()*.003+i*2)*.13,-.62);
-   handGroups[i].position.copy(target);current=new THREE.Vector3();handGroups[i].getWorldPosition(current);handWorldPos[i].copy(current);
+   handGroups[i].position.copy(target);
+   current=new THREE.Vector3();
+   handGroups[i].getWorldPosition(current);
   }
-  if(lastHandInit[i]){
-   // Remove the virtual rig's own movement from the hand delta. Only real hand motion should push the player.
-   const delta=lastHandPos[i].clone().sub(current).add(framePlayerPosition).sub(lastHandPlayerPos[i]);
-   if(delta.length()<.42&&delta.length()>.002&&isHandTouching(current)){
-    clampPush(delta);handDeltas[i].copy(delta);canPush[i]=true;
+  if(inXR&&lastHandInit[i]){
+   const previous=lastHandPos[i].clone();
+   const delta=previous.clone().sub(current);
+   const mid=previous.clone().lerp(current,.5);
+   const touching=isHandTouching(previous)||isHandTouching(current)||isHandTouching(mid);
+   if(touching&&delta.length()>.001&&delta.length()<.55){
+    const gain=.72/Math.max(dt,1/120);
+    // A tracked hand moving into a surface pushes the body in the opposite direction.
+    vel.x+=delta.x*gain;
+    vel.z+=delta.z*gain;
+    verticalVelocity=THREE.MathUtils.clamp(verticalVelocity+delta.y*gain*.78,-8,7.5);
+    const speed=Math.hypot(vel.x,vel.z);
+    if(speed>MAX_HORIZONTAL_SPEED){vel.x*=MAX_HORIZONTAL_SPEED/speed;vel.z*=MAX_HORIZONTAL_SPEED/speed;}
    }
   }
-  lastHandPos[i].copy(current);lastHandPlayerPos[i].copy(framePlayerPosition);lastHandInit[i]=true;
- }
- // Apply horizontal push-off from surfaces. Keep vertical movement in the physics system.
- for(let i=0;i<2;i++)if(canPush[i]){
-  const push=handDeltas[i];
-  player.position.x += push.x*1.35;
-  player.position.z += push.z*1.35;
-  // Pressing a hand down against a surface creates upward velocity.
-  if(inXR && push.y>.025 && player.position.y<MAX_PLAYER_HEIGHT){
-   verticalVelocity=Math.min(verticalVelocity+push.y*18,MAX_PUSH_SPEED);
+  if(inXR){
+   lastHandPos[i].copy(current);
+   lastHandInit[i]=true;
+   handWorldPos[i].copy(current);
   }
  }
  if(!inXR){
-  // Draw simple forearms to the animated desktop palms.
   for(let i=0;i<2;i++){
    const h=new THREE.Vector3();handGroups[i].getWorldPosition(h);
    const shoulder=shoulderLocal[i].clone().applyMatrix4(player.matrixWorld);
@@ -358,7 +380,6 @@ function collectCrystals(time){
 function resolvePlayerCollisions(){
  const feet=player.position.y;
  const head=feet+PLAYER_BODY_HEIGHT;
- // Keep the player's body outside tree trunks while allowing hands to reach them.
  for(const t of trunkColliders){
   if(head<t.y0||feet>t.y1)continue;
   let dx=player.position.x-t.x,dz=player.position.z-t.z;
@@ -366,11 +387,9 @@ function resolvePlayerCollisions(){
   if(dist<minDist){
    if(dist<.0001){dx=1;dz=0;dist=1;}
    const push=minDist-dist;
-   player.position.x+=(dx/dist)*push;
-   player.position.z+=(dz/dist)*push;
+   player.position.x+=(dx/dist)*push;player.position.z+=(dz/dist)*push;
   }
  }
- // Branches and the fallen log are horizontal capsules.
  for(const h of horizontalColliders){
   if(head<h.y-h.r||feet>h.y+h.r)continue;
   const dx=h.x2-h.x1,dz=h.z2-h.z1,len2=dx*dx+dz*dz;
@@ -381,22 +400,36 @@ function resolvePlayerCollisions(){
   if(dist<minDist){
    if(dist<.0001){ox=0;oz=1;dist=1;}
    const push=minDist-dist;
-   player.position.x+=(ox/dist)*push;
-   player.position.z+=(oz/dist)*push;
+   player.position.x+=(ox/dist)*push;player.position.z+=(oz/dist)*push;
+  }
+ }
+ for(const r of rockColliders){
+  if(head<r.y-r.ry||feet>r.y+r.ry)continue;
+  const dx=player.position.x-r.x,dz=player.position.z-r.z;
+  const minDist=Math.max(r.rx,r.rz)+PLAYER_RADIUS;
+  const dist=Math.hypot(dx,dz);
+  if(dist<minDist){
+   const nx=dist>.0001?dx/dist:1,nz=dist>.0001?dz/dist:0;
+   const push=minDist-dist;
+   player.position.x+=nx*push;player.position.z+=nz*push;
   }
  }
 }
+
 function updateWorld(dt,time){
  const previousY=player.position.y;
- // Apply gravity every frame so the player never hangs in midair.
- verticalVelocity = Math.max(verticalVelocity - GRAVITY * dt, -MAX_FALL_SPEED);
- player.position.y += verticalVelocity * dt;
- // Hard ceiling prevents runaway upward launches; above it, force a quick fall.
- if(player.position.y > MAX_PLAYER_HEIGHT){
-  player.position.y = MAX_PLAYER_HEIGHT;
-  verticalVelocity = -2.5;
- }
- // Land on stump platforms when falling through their top surface.
+ // Apply controller-generated horizontal momentum with smooth friction.
+ player.position.x+=vel.x*dt;
+ player.position.z+=vel.z*dt;
+ const drag=Math.exp(-1.7*dt);
+ vel.x*=drag;vel.z*=drag;
+ const speed=Math.hypot(vel.x,vel.z);
+ if(speed>MAX_HORIZONTAL_SPEED){vel.x*=MAX_HORIZONTAL_SPEED/speed;vel.z*=MAX_HORIZONTAL_SPEED/speed;}
+ // Apply gravity to game-space height. Head height remains physically tracked by WebXR.
+ verticalVelocity=Math.max(verticalVelocity-GRAVITY*dt,-MAX_FALL_SPEED);
+ player.position.y+=verticalVelocity*dt;
+ if(player.position.y>MAX_PLAYER_HEIGHT){player.position.y=MAX_PLAYER_HEIGHT;verticalVelocity=-2.5;}
+ // Land on stump platforms from above.
  if(verticalVelocity<=0){
   for(const b of boxColliders){
    const inside=Math.hypot(player.position.x-b.x,player.position.z-b.z)<b.r+PLAYER_RADIUS*.55;
@@ -405,16 +438,12 @@ function updateWorld(dt,time){
    }
   }
  }
- // The jungle floor is y=0 in the local-floor reference space.
- if(player.position.y <= 0){
-  player.position.y = 0;
-  if(verticalVelocity < 0) verticalVelocity = 0;
- }
+ if(player.position.y<=0){player.position.y=0;if(verticalVelocity<0)verticalVelocity=0;}
  resolvePlayerCollisions();
- // Soft horizontal boundary.
- const r=Math.hypot(player.position.x,player.position.z);if(r>21.5){player.position.x*=21.5/r;player.position.z*=21.5/r}
+ const r=Math.hypot(player.position.x,player.position.z);
+ if(r>21.5){player.position.x*=21.5/r;player.position.z*=21.5/r;vel.x=0;vel.z=0;}
  if(renderer.xr.isPresenting){
-  // Never add a desktop eye-height offset to the tracked XR head pose.
+  // local-floor tracks the real head. Do not add a desktop eye-height offset.
   camera.position.set(0,0,0);
  }else{
   camera.position.y=1.62+Math.sin(time*.004)*.018;
