@@ -133,7 +133,7 @@ const armMat=mat(0x986b4b), handMat=mat(0x533a2f), handGlow=new THREE.MeshStanda
 const handGroups=[], handMeshes=[], armMeshes=[];
 const shoulderLocal=[new THREE.Vector3(-.28,1.25,-.03),new THREE.Vector3(.28,1.25,-.03)];
 for(let i=0;i<2;i++){
- const group=new THREE.Group();player.add(group);handGroups.push(group);
+ const group=new THREE.Group();group.scale.setScalar(.58);player.add(group);handGroups.push(group);
  const palm=new THREE.Mesh(new THREE.SphereGeometry(.17,14,12),handMat);palm.scale.set(1.05,.72,1.2);group.add(palm);
  for(let f=0;f<4;f++){const digit=new THREE.Mesh(new THREE.CapsuleGeometry(.035,.16,3,6),handMat);digit.position.set((f-1.5)*.075,-.055,-.17);digit.rotation.x=-.25;group.add(digit)}
  const arm=new THREE.Mesh(new THREE.CylinderGeometry(.105,.16,1,9),armMat);player.add(arm);armMeshes.push(arm);handMeshes.push(group);
@@ -161,8 +161,8 @@ const GRAVITY = 15;
 const MAX_FALL_SPEED = 24;
 const MAX_PLAYER_HEIGHT = 4.5;
 const MAX_PUSH_SPEED = 5.5;
-const XR_MOVE_SPEED = 7.0;
-const XR_JUMP_SPEED = 5.6;
+const XR_MOVE_SPEED = 12.0;
+const XR_JUMP_SPEED = 6.2;
 let xrJumpHeld = false;
 let touchStart=null, lookTouch=null;
 function showToast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(showToast.t);showToast.t=setTimeout(()=>el.classList.remove('show'),1800)}
@@ -185,6 +185,7 @@ $('vrBtn').addEventListener('click',async()=>{
   const supported=await navigator.xr.isSessionSupported('immersive-vr');
   if(!supported){showToast('This browser does not report immersive VR support.');return;}
   const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor','hand-tracking','dom-overlay'],domOverlay:{root:document.body}});
+  session.addEventListener('selectstart',()=>{verticalVelocity=Math.max(verticalVelocity,XR_JUMP_SPEED);});
   await renderer.xr.setSession(session);
   xrActive=true;$('modePill').textContent='QUEST VR';$('vrBtn').textContent='VR ACTIVE';startGame();
   session.addEventListener('end',()=>{xrActive=false;$('modePill').textContent='DESKTOP MODE';$('vrBtn').textContent='ENTER VR';setStatus('VR ended — continue in browser or re-enter VR')});
@@ -210,7 +211,7 @@ renderer.domElement.addEventListener('pointerup',e=>{if(lookTouch&&lookTouch.id=
 
 // Hand contact approximation: palms can push off the forest floor, tree trunks and platforms.
 function isHandTouching(p){
- if(p.y<.38)return true;
+ if(p.y<.95)return true;
  for(const t of trunkColliders){if(p.y>=t.y0-.18&&p.y<=t.y1+.18&&Math.hypot(p.x-t.x,p.z-t.z)<t.r+.20)return true;}
  for(const b of boxColliders){if(p.x>b.x-b.w-.16&&p.x<b.x+b.w+.16&&p.z>b.z-b.d-.16&&p.z<b.z+b.d+.16&&p.y<b.top+.22&&p.y>b.top-.42)return true;}
  // world boundary is a soft wall
@@ -283,45 +284,45 @@ function updateDesktop(dt){
 function updateXRThumbstick(dt){
  if(!playing||!renderer.xr.isPresenting)return;
  const session=renderer.xr.getSession();if(!session)return;
- let sx=0,sy=0,jumpDown=false,foundMove=false;
+ let sx=0,sy=0,jumpDown=false;
  const sources=Array.from(session.inputSources);
- // Prefer the left controller for movement, but accept either controller as a fallback.
- sources.sort((a,b)=>(a.handedness==='left'?-1:0)-(b.handedness==='left'?-1:0));
- for(const source of sources){
-  const gp=source.gamepad;if(!gp)continue;
+ // Quest Touch uses the xr-standard layout: thumbstick is axes 2 and 3.
+ // Prefer the left controller; use the right only if the left has no gamepad.
+ const left=sources.find(s=>s.handedness==='left'&&s.gamepad);
+ const fallback=sources.find(s=>s.gamepad);
+ const moveSource=left||fallback;
+ if(moveSource){
+  const gp=moveSource.gamepad;
   const axes=Array.from(gp.axes||[]);
-  let pairs=[];
-  if(gp.mapping==='xr-standard' && axes.length>=4){
-   pairs.push([axes[2]||0,axes[3]||0]); // xr-standard thumbstick axes
-   pairs.push([axes[0]||0,axes[1]||0]); // touchpad fallback
+  if(gp.mapping==='xr-standard'&&axes.length>=4){
+   sx=axes[2]||0;sy=axes[3]||0;
   }else if(axes.length>=4){
-   pairs.push([axes[2]||0,axes[3]||0],[axes[0]||0,axes[1]||0]);
+   // Non-standard layouts: use the strongest axis pair as a fallback.
+   const a=[axes[0]||0,axes[1]||0],b=[axes[2]||0,axes[3]||0];
+   const pair=Math.hypot(...b)>Math.hypot(...a)?b:a;
+   sx=pair[0];sy=pair[1];
   }else if(axes.length>=2){
-   pairs.push([axes[0]||0,axes[1]||0]);
+   sx=axes[0]||0;sy=axes[1]||0;
   }
-  let pair=pairs[0]||[0,0];
-  for(const candidate of pairs){
-   if(Math.hypot(candidate[0],candidate[1])>Math.hypot(pair[0],pair[1]))pair=candidate;
-  }
-  if(!foundMove && Math.hypot(pair[0],pair[1])>.12){
-   sx=pair[0];sy=pair[1];foundMove=true;
-  }
-  const buttons=gp.buttons||[];
+ }
+ // Either controller's face button or thumbstick click can jump.
+ for(const source of sources){
+  const buttons=source.gamepad?.buttons||[];
   if(buttons[3]?.pressed||buttons[4]?.pressed||buttons[5]?.pressed)jumpDown=true;
  }
- // Face buttons (X/A or Y/B) or thumbstick click give a simple jump fallback.
  if(jumpDown&&!xrJumpHeld)verticalVelocity=XR_JUMP_SPEED;
  xrJumpHeld=jumpDown;
  const input=new THREE.Vector2(sx,sy);
- if(input.length()<.12)return;
+ if(input.length()<.10)return;
  if(input.length()>1)input.normalize();
+ const xrCamera=renderer.xr.getCamera(camera);
  const forward=new THREE.Vector3();
- camera.getWorldDirection(forward);forward.y=0;
+ xrCamera.getWorldDirection(forward);forward.y=0;
  if(forward.lengthSq()<.001)return;
  forward.normalize();
  const right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
  const move=right.multiplyScalar(input.x).addScaledVector(forward,-input.y);
- // Higher direct movement speed, with no acceleration delay.
+ // Immediate, faster movement; no acceleration delay.
  player.position.addScaledVector(move,dt*XR_MOVE_SPEED);
 }
 
