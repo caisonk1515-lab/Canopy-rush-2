@@ -154,6 +154,10 @@ const arch=new THREE.Mesh(new THREE.TorusGeometry(3,.28,8,24,Math.PI),leaf2);arc
 let playing=false, desktopYaw=0, desktopPitch=0, pointerLocked=false, prevTime=0, score=0, xrActive=false;
 const keys={};let moveInput={x:0,z:0};
 const vel=new THREE.Vector3();
+// Vertical physics for airborne movement.
+let verticalVelocity = 0;
+const GRAVITY = 12.5;
+const MAX_FALL_SPEED = 22;
 let touchStart=null, lookTouch=null;
 function showToast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(showToast.t);showToast.t=setTimeout(()=>el.classList.remove('show'),1800)}
 function setStatus(t){$('status').textContent=t}
@@ -220,7 +224,8 @@ function updateHands(dt){
    const delta=lastHandPos[i].clone().sub(current);
    if(delta.length()<.42&&delta.length()>.002&&isHandTouching(current)){
     clampPush(delta);player.position.addScaledVector(delta,1.03);
-    // tiny dust-free impact feedback
+    // A downward hand push launches the player upward; gravity then pulls them back down.
+    if(inXR && delta.y > 0) verticalVelocity = Math.min(verticalVelocity + delta.y * 5.5, 8.5);
    }
   }
   lastHandPos[i].copy(current);lastHandInit[i]=true;
@@ -255,9 +260,15 @@ function collectCrystals(time){
 }
 
 function updateWorld(dt,time){
- // Distant floating pollen specks.
- // Soft horizontal boundary and a simple ground constraint.
- if(player.position.y>0) player.position.y=Math.max(0,player.position.y-3.4*dt);
+ // Apply gravity every frame so the player never hangs in midair.
+ verticalVelocity = Math.max(verticalVelocity - GRAVITY * dt, -MAX_FALL_SPEED);
+ player.position.y += verticalVelocity * dt;
+ // The jungle floor is at y=0. Landing resets downward speed.
+ if(player.position.y <= 0){
+  player.position.y = 0;
+  if(verticalVelocity < 0) verticalVelocity = 0;
+ }
+ // Soft horizontal boundary.
  const r=Math.hypot(player.position.x,player.position.z);if(r>21.5){player.position.x*=21.5/r;player.position.z*=21.5/r}
  if(!renderer.xr.isPresenting){camera.position.y=1.62+Math.sin(time*.004)*.018;}
  collectCrystals(time);
