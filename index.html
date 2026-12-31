@@ -225,7 +225,7 @@ function updateScare(now){
  }
 }
 const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.48,5,10),playerMat);torso.position.set(0,1.08,0);avatar.add(torso);
-const belt=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.12,12),trimMat);belt.position.set(0,.82,0);avatar.add(belt);
+const belt=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.12,24),trimMat);belt.position.set(0,.82,0);avatar.add(belt);
 const legPivots=[];
 for(let i=0;i<2;i++){
  const x=i===0?-.145:.145;
@@ -233,7 +233,7 @@ for(let i=0;i<2;i++){
  const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.105,.31,4,8),pantsMat);upper.position.y=-.22;pivot.add(upper);
  const knee=new THREE.Mesh(new THREE.SphereGeometry(.108,10,8),pantsMat);knee.position.y=-.43;pivot.add(knee);
  const lower=new THREE.Mesh(new THREE.CapsuleGeometry(.083,.29,4,8),pantsMat);lower.position.y=-.63;pivot.add(lower);
- const boot=new THREE.Mesh(new THREE.BoxGeometry(.19,.13,.34),bootMat);boot.position.set(0,-.83,-.055);pivot.add(boot);
+ const boot=new THREE.Mesh(new RoundedBoxGeometry(.19,.13,.34,6,.035),bootMat);boot.position.set(0,-.83,-.055);pivot.add(boot);
 }
 const armPivots=[];
 for(let i=0;i<2;i++){
@@ -245,8 +245,9 @@ for(let i=0;i<2;i++){
 const solidBoxes=[];
 const hitboxDebug=new THREE.Group();scene.add(hitboxDebug);hitboxDebug.visible=false;
 function addBox(name,x,y,z,w,h,d,material,solid=true){
- const bevel=Math.max(.006,Math.min(.085,w/5,h/5,d/5));
- const geometry=new RoundedBoxGeometry(w,h,d,3,bevel);
+ const minSide=Math.min(w,h,d);
+ const bevel=Math.max(.001,Math.min(.16,minSide*.20));
+ const geometry=new RoundedBoxGeometry(w,h,d,6,bevel);
  const mesh=new THREE.Mesh(geometry,material);
  mesh.castShadow=true;mesh.receiveShadow=true;
  mesh.position.set(x,y,z);mesh.name=name;scene.add(mesh);
@@ -411,7 +412,7 @@ function makeMonster(index,x,z){
  const debug=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.48,.48,2.15,16)),new THREE.LineBasicMaterial({color:0xff6655}));
  debug.position.y=1.075;root.add(debug);debug.visible=false;
  const light=new THREE.PointLight(0xff3527,.55,4);light.position.set(0,1.8,-.2);root.add(light);
- monsters.push({root,index,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug,armPivots,legPivots,headPivot,shell,chest,eyes});
+ monsters.push({root,index,spawnX:x,spawnZ:z,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug,armPivots,legPivots,headPivot,shell,chest,eyes});
 }
 
 makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
@@ -420,7 +421,7 @@ makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
 const playerHitbox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.31,.31,1.72,12)),new THREE.LineBasicMaterial({color:0x85f5ce}));
 playerHitbox.position.y=.86;player.add(playerHitbox);playerHitbox.visible=false;
 
-let playing=false,finished=false,caughtUntil=0,desktopYaw=0,desktopPitch=0,pointerLocked=false,prevTime=0,score=0;
+let playing=false,finished=false,caughtUntil=0,invulnerableUntil=0,desktopYaw=0,desktopPitch=0,pointerLocked=false,prevTime=0,score=0;
 const keys={};
 const horizontalVelocity=new THREE.Vector3();
 let verticalVelocity=0;
@@ -435,10 +436,14 @@ function toast(text){
 }
 function status(text){$('status').textContent=text;}
 function setScore(){ $('fuses').textContent=score+' / 3'; }
+function resetMonsters(){
+ for(const m of monsters){m.root.position.set(m.spawnX,0,m.spawnZ);m.target=0;}
+}
 function resetPlayer(){
  player.position.set(0,0,19);
  horizontalVelocity.set(0,0,0);verticalVelocity=0;
- caughtUntil=0;finished=false;score=0;setScore();
+ caughtUntil=0;invulnerableUntil=0;finished=false;score=0;setScore();
+ resetMonsters();
  for(const fuse of fuses){
   fuse.taken=false;fuse.group.visible=true;
   if(!fuse.group.parent)scene.add(fuse.group);
@@ -709,9 +714,9 @@ function updateMonsters(dt,time){
   const blink=(Math.sin(time*.003+m.phase*4)>.985)?.18:1;
   m.eyes.forEach(e=>e.scale.y=blink);
   // Capsule hitbox collision against the player's body capsule.
-  if(playing&&!finished&&time>caughtUntil&&dist<m.radius+PLAYER_RADIUS&&
+  if(playing&&!finished&&!caughtUntil&&time>invulnerableUntil&&dist<m.radius+PLAYER_RADIUS&&
      player.position.y<m.height&&player.position.y+PLAYER_HEIGHT>0){
-   caughtUntil=time+1900;
+   caughtUntil=time+1200;
    horizontalVelocity.set(0,0,0);verticalVelocity=0;
    triggerScare(time);
    toast('CAUGHT');status('The creature caught you. Back to the entrance...');
@@ -746,15 +751,17 @@ function updateExit(){
 function animate(time){
  const dt=Math.min(.035,prevTime?(time-prevTime)/1000:.016);prevTime=time;
  readXRInput();
- if(playing&&!finished&&(!caughtUntil||time>caughtUntil)){
+ // Process the respawn BEFORE enemy updates so a nearby monster cannot keep
+ // extending the caught timer and prevent the player from returning to spawn.
+ if(caughtUntil&&time>=caughtUntil){
+  player.position.set(0,0,19);horizontalVelocity.set(0,0,0);verticalVelocity=0;
+  caughtUntil=0;invulnerableUntil=time+1800;resetMonsters();
+  status('Respawned at the entrance. Your fuses are safe.');toast('RESPAWNED');
+ }
+ if(playing&&!finished&&!caughtUntil){
   updatePlayer(dt,time);
   updateMonsters(dt,time);
-  updateFuses(time);
-  updateExit();
- }
- if(caughtUntil&&time>caughtUntil){
-  player.position.set(0,0,19);horizontalVelocity.set(0,0,0);verticalVelocity=0;caughtUntil=0;
-  status('Find 3 fuses. Keep out of sight of the creatures.');
+  if(!caughtUntil){updateFuses(time);updateExit();}
  }
  updateScare(time);
  if(renderer.xr.isPresenting){
