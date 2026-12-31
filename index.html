@@ -253,10 +253,10 @@ function makeMonster(index,x,z){
   const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.45,4,8),monsterDark);arm.position.set(side*.39,1.04,.02);arm.rotation.z=side*.16;root.add(arm);
   const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.10,.42,4,8),monsterDark);leg.position.set(side*.18,.35,.02);root.add(leg);
  }
- const debug=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.43,.43,2.05,12)),new THREE.LineBasicMaterial({color:0xff6655}));
- debug.position.y=1.025;root.add(debug);debug.visible=false;
+ const debug=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.48,.48,2.15,12)),new THREE.LineBasicMaterial({color:0xff6655}));
+ debug.position.y=1.075;root.add(debug);debug.visible=false;
  const light=new THREE.PointLight(0xff3527,.45,3.2);light.position.set(0,1.8,-.1);root.add(light);
- monsters.push({root,index,radius:.43,height:2.05,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug});
+ monsters.push({root,index,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug});
 }
 makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
 
@@ -282,9 +282,14 @@ function setScore(){ $('fuses').textContent=score+' / 3'; }
 function resetPlayer(){
  player.position.set(0,0,19);
  horizontalVelocity.set(0,0,0);verticalVelocity=0;
- caughtUntil=0;finished=false;
+ caughtUntil=0;finished=false;score=0;setScore();
+ for(const fuse of fuses){
+  fuse.taken=false;fuse.group.visible=true;
+  if(!fuse.group.parent)scene.add(fuse.group);
+ }
+ exitPanel.material=warningMat;exitLamp.material.color.set(0xff4838);
  status('Find 3 fuses and reach the north exit.');
- toast('Back at the entrance.');
+ toast('Facility reset.');
 }
 $('resetBtn').addEventListener('click',resetPlayer);
 $('debugBtn').addEventListener('click',()=>{
@@ -481,16 +486,18 @@ function updatePlayer(dt,time){
  if(input.lengthSq()<.01&&horizontalVelocity.length()<.04)horizontalVelocity.set(0,0,0);
  const dx=horizontalVelocity.x*dt,dz=horizontalVelocity.z*dt;
  moveActor(player.position,dx,dz,PLAYER_RADIUS,PLAYER_HEIGHT,player.position.y);
+ const previousFeet=player.position.y;
  verticalVelocity=Math.max(verticalVelocity-GRAVITY*dt,-MAX_FALL);
  player.position.y+=verticalVelocity*dt;
  if(player.position.y<=0){player.position.y=0;if(verticalVelocity<0)verticalVelocity=0;}
- // Player lands on the tops of crates only if they are within the body radius.
- for(const box of solidBoxes){
-  if(player.position.x>box.x-box.hx-PLAYER_RADIUS&&player.position.x<box.x+box.hx+PLAYER_RADIUS&&
-     player.position.z>box.z-box.hz-PLAYER_RADIUS&&player.position.z<box.z+box.hz+PLAYER_RADIUS&&
-     verticalVelocity<=0&&player.position.y<box.maxY&&player.position.y+PLAYER_HEIGHT>box.maxY){
-   const wasAbove=player.position.y+PLAYER_HEIGHT-verticalVelocity*dt>=box.maxY;
-   if(wasAbove){player.position.y=box.maxY;verticalVelocity=0;}
+ // Land only when the feet cross an object's top from above, never when brushing its side.
+ if(verticalVelocity<=0){
+  for(const box of solidBoxes){
+   const overlapsXZ=player.position.x>box.x-box.hx-PLAYER_RADIUS&&player.position.x<box.x+box.hx+PLAYER_RADIUS&&
+                    player.position.z>box.z-box.hz-PLAYER_RADIUS&&player.position.z<box.z+box.hz+PLAYER_RADIUS;
+   if(overlapsXZ&&previousFeet>=box.maxY-.025&&player.position.y<=box.maxY){
+    player.position.y=box.maxY;verticalVelocity=0;
+   }
   }
  }
  avatar.visible=true;
@@ -537,7 +544,8 @@ function updateMonsters(dt,time){
    m.root.rotation.y=Math.atan2(-vx,-vz);
   }
   const stride=Math.sin(time*.009+m.phase)*.36;
-  m.root.children.forEach((part,i)=>{if(i===6||i===7)part.rotation.x=stride*(i===6?1:-1);});
+  // The two visible lower-leg meshes are children 5 and 8.
+  m.root.children.forEach((part,i)=>{if(i===5||i===8)part.rotation.x=stride*(i===5?1:-1);});
   // Capsule hitbox collision against the player's body capsule.
   if(playing&&!finished&&time>caughtUntil&&dist<m.radius+PLAYER_RADIUS&&
      player.position.y<m.height&&player.position.y+PLAYER_HEIGHT>0){
