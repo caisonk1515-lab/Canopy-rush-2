@@ -680,8 +680,11 @@ function updatePlayer(dt,time){
   }
  }
  avatar.visible=true;
- playerHead.position.copy(camera.position);playerHead.position.y-=.16;
- playerHead.quaternion.copy(camera.quaternion);
+ const headView=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
+ const headWorld=new THREE.Vector3(),headWorldQ=new THREE.Quaternion(),avatarWorldQ=new THREE.Quaternion();
+ headView.getWorldPosition(headWorld);headView.getWorldQuaternion(headWorldQ);
+ playerHead.position.copy(avatar.worldToLocal(headWorld));playerHead.position.y-=.16;
+ avatar.getWorldQuaternion(avatarWorldQ);playerHead.quaternion.copy(avatarWorldQ.invert().multiply(headWorldQ));
  const moving=Math.hypot(horizontalVelocity.x,horizontalVelocity.z);
  const gait=Math.min(1,moving/2.4)*(sprint?1.45:1);
  const swing=Math.sin(time*.012*(sprint?1.4:1))*0.48*gait;
