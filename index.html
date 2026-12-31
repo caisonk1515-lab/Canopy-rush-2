@@ -186,7 +186,8 @@ monsterMat.bumpScale=.045;monsterMat.needsUpdate=true;
 
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,19);
 camera.position.set(0,1.62,0);player.add(camera);
-const avatar=new THREE.Group();player.add(avatar);
+// Render body in world space and sync it to the moving player root.
+const avatar=new THREE.Group();scene.add(avatar);
 // Scare face is attached to the headset camera so it fills the view briefly in VR.
 const scareGroup=new THREE.Group();camera.add(scareGroup);scareGroup.position.set(0,-.02,-.58);scareGroup.visible=false;
 const scareHead=new THREE.Mesh(new THREE.SphereGeometry(.31,24,18),monsterMat);scareHead.scale.set(1.2,1.08,.72);scareGroup.add(scareHead);
@@ -680,9 +681,11 @@ function updatePlayer(dt,time){
   }
  }
  avatar.visible=true;
+ avatar.position.copy(player.position);
  const headView=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
  const headWorld=new THREE.Vector3(),headWorldQ=new THREE.Quaternion(),avatarWorldQ=new THREE.Quaternion();
  headView.getWorldPosition(headWorld);headView.getWorldQuaternion(headWorldQ);
+ avatar.updateMatrixWorld(true);
  playerHead.position.copy(avatar.worldToLocal(headWorld));playerHead.position.y-=.16;
  avatar.getWorldQuaternion(avatarWorldQ);playerHead.quaternion.copy(avatarWorldQ.invert().multiply(headWorldQ));
  const moving=Math.hypot(horizontalVelocity.x,horizontalVelocity.z);
@@ -692,9 +695,12 @@ function updatePlayer(dt,time){
  armPivots[0].rotation.x=-swing*.55;armPivots[1].rotation.x=swing*.55;
  if(renderer.xr.isPresenting){
   for(let i=0;i<2;i++){
-   const handWorld=new THREE.Vector3();controllerGrips[i].getWorldPosition(handWorld);
+   const handWorld=new THREE.Vector3();
+   controllerGrips[i].updateMatrixWorld(true);controllerGrips[i].getWorldPosition(handWorld);
    const hand=avatar.worldToLocal(handWorld);
    const shoulder=new THREE.Vector3(i===0?-.31:.31,1.38,0);
+   const reach=hand.clone().sub(shoulder);
+   if(reach.length()>.72)hand.copy(shoulder).add(reach.normalize().multiplyScalar(.72));
    const elbow=shoulder.clone().lerp(hand,.52);elbow.z-=.035;
    placeLimb(armParts[i].upper,shoulder,elbow);
    placeLimb(armParts[i].forearm,elbow,hand);
