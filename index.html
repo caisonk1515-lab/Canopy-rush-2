@@ -73,6 +73,8 @@ const fill = new THREE.DirectionalLight(0x75e8c3,0.8); fill.position.set(16,8,-1
 const player = new THREE.Group(); scene.add(player);
 player.position.set(0,0,8);
 camera.position.set(0,1.62,0); player.add(camera);
+// In XR, local-floor already tracks the viewer relative to the real floor.
+// The desktop eye-height offset is removed when an immersive session starts.
 
 const mat = (color, rough=.86, metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
 const groundMat=mat(0x477c53), barkMat=mat(0x71452d), barkLite=mat(0x9d6840), leaf1=mat(0x2f8b58), leaf2=mat(0x51ad69), leaf3=mat(0x9dd56f), rockMat=mat(0x627b68), platformMat=mat(0x93613c), glowMat=new THREE.MeshStandardMaterial({color:0xc9ff79,emissive:0x79d532,emissiveIntensity:1.6,roughness:.3,metalness:.15});
@@ -83,6 +85,9 @@ for(let r=5;r<=19;r+=4){const ring=new THREE.Mesh(new THREE.RingGeometry(r,r+.03
 
 // Low-poly forest and playable colliders.
 const trunkColliders=[];
+const horizontalColliders=[];
+const PLAYER_RADIUS=.34;
+const PLAYER_BODY_HEIGHT=1.65;
 function addTree(x,z,h=8,r=.56,variant=0){
   const trunk=new THREE.Mesh(new THREE.CylinderGeometry(r*.82,r,h,9),barkMat); trunk.position.set(x,h/2,z); scene.add(trunk);
   const band=new THREE.Mesh(new THREE.CylinderGeometry(r*1.04,r*1.04,.18,9),barkLite); band.position.set(x,h*.36,z); scene.add(band);
@@ -93,8 +98,9 @@ function addTree(x,z,h=8,r=.56,variant=0){
   }
   // branches as logs, intentionally reachable for hand-push movement
   const branch=new THREE.Mesh(new THREE.CylinderGeometry(.22,.31,2.65,8),barkLite); branch.position.set(x+1.15,h*.63,z); branch.rotation.z=Math.PI/2-.12; scene.add(branch);
-  trunkColliders.push({x,z,r:r+.18,y0:0,y1:h+1.4});
-  trunkColliders.push({x:x+1.15,z,r:.38,y0:h*.63-.65,y1:h*.63+.65});
+  trunkColliders.push({x,z,r:r+.02,y0:0,y1:h+1.4});
+  // Branch is a horizontal capsule, not a second vertical trunk.
+  horizontalColliders.push({x1:x-.15,z1:z,x2:x+2.48,z2:z,y:h*.63,r:.30});
 }
 [
  [-10,-8,10,.72,0],[9,-9,9,.7,1],[-12,7,8,.65,2],[12,8,10,.72,0],[-3,-13,11,.8,1],[4,2,8,.62,2],[-7,1,8,.62,0],[15,-1,8,.6,1]
@@ -106,11 +112,11 @@ for(let i=0;i<38;i++){
 }
 // Climbable boulders and floating stump platforms.
 const boxColliders=[];
-function platform(x,y,z,w,d,h=0.55){const m=new THREE.Mesh(new THREE.CylinderGeometry(w*.56,w*.62,h,7),platformMat);m.position.set(x,y-h/2,z);scene.add(m);const top=new THREE.Mesh(new THREE.CylinderGeometry(w*.58,w*.58,.12,7),barkLite);top.position.set(x,y-.03,z);scene.add(top);boxColliders.push({x,z,w:w*.58,d:w*.58,top:y});}
+function platform(x,y,z,w,d,h=0.55){const radius=w*.58;const m=new THREE.Mesh(new THREE.CylinderGeometry(w*.56,w*.62,h,7),platformMat);m.position.set(x,y-h/2,z);scene.add(m);const top=new THREE.Mesh(new THREE.CylinderGeometry(radius,radius,.12,7),barkLite);top.position.set(x,y-.03,z);scene.add(top);boxColliders.push({x,z,r:radius,top:y});}
 platform(-4,1.55,-4,2.1); platform(4,2.45,-6,2.25); platform(8,1.5,2,2); platform(-8,2.0,3,2.2); platform(1,3.25,-11,2.3);
 // A broad climbable fallen log
 const log = new THREE.Mesh(new THREE.CylinderGeometry(.62,.72,8,10),barkMat); log.rotation.z=Math.PI/2; log.position.set(0,1.1,-2); scene.add(log);
-trunkColliders.push({x:0,z:-2,r:.85,y0:.15,y1:2.1});
+horizontalColliders.push({x1:-4,z1:-2,x2:4,z2:-2,y:1.1,r:.72});
 
 // Ambient canopy fronds as stylized hanging leaves.
 for(let i=0;i<26;i++){
@@ -186,9 +192,11 @@ $('vrBtn').addEventListener('click',async()=>{
   if(!supported){showToast('This browser does not report immersive VR support.');return;}
   const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor','hand-tracking','dom-overlay'],domOverlay:{root:document.body}});
   session.addEventListener('selectstart',()=>{verticalVelocity=Math.max(verticalVelocity,XR_JUMP_SPEED);});
+  // local-floor has its origin at the real floor: do not add the desktop 1.62m eye offset.
+  camera.position.set(0,0,0);
   await renderer.xr.setSession(session);
   xrActive=true;$('modePill').textContent='QUEST VR';$('vrBtn').textContent='VR ACTIVE';startGame();
-  session.addEventListener('end',()=>{xrActive=false;$('modePill').textContent='DESKTOP MODE';$('vrBtn').textContent='ENTER VR';setStatus('VR ended — continue in browser or re-enter VR')});
+  session.addEventListener('end',()=>{xrActive=false;camera.position.set(0,1.62,0);$('modePill').textContent='DESKTOP MODE';$('vrBtn').textContent='ENTER VR';setStatus('VR ended — continue in browser or re-enter VR')});
  }catch(e){console.warn(e);showToast('Could not start VR: '+(e.message||'check browser permissions'));}
 });
 if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok){$('vrBtn').disabled=false;$('vrBtn').textContent='ENTER VR'}else{$('vrBtn').textContent='VR NOT AVAILABLE';$('vrBtn').disabled=true}}).catch(()=>{$('vrBtn').textContent='VR NOT AVAILABLE';$('vrBtn').disabled=true})}else{$('vrBtn').textContent='OPEN IN QUEST BROWSER';}
@@ -210,10 +218,24 @@ renderer.domElement.addEventListener('pointermove',e=>{if(lookTouch&&lookTouch.i
 renderer.domElement.addEventListener('pointerup',e=>{if(lookTouch&&lookTouch.id===e.pointerId)lookTouch=null});
 
 // Hand contact approximation: palms can push off the forest floor, tree trunks and platforms.
+function distanceToSegmentXZ(px,pz,x1,z1,x2,z2){
+ const dx=x2-x1,dz=z2-z1;
+ const len2=dx*dx+dz*dz;
+ const t=len2>0?THREE.MathUtils.clamp(((px-x1)*dx+(pz-z1)*dz)/len2,0,1):0;
+ return Math.hypot(px-(x1+t*dx),pz-(z1+t*dz));
+}
 function isHandTouching(p){
- if(p.y<.95)return true;
- for(const t of trunkColliders){if(p.y>=t.y0-.18&&p.y<=t.y1+.18&&Math.hypot(p.x-t.x,p.z-t.z)<t.r+.20)return true;}
- for(const b of boxColliders){if(p.x>b.x-b.w-.16&&p.x<b.x+b.w+.16&&p.z>b.z-b.d-.16&&p.z<b.z+b.d+.16&&p.y<b.top+.22&&p.y>b.top-.42)return true;}
+ // local-floor uses y=0 at the real floor, so hands must get close to y=0.
+ if(p.y<.34)return true;
+ for(const t of trunkColliders){
+  if(p.y>=t.y0-.18&&p.y<=t.y1+.18&&Math.hypot(p.x-t.x,p.z-t.z)<t.r+.20)return true;
+ }
+ for(const h of horizontalColliders){
+  if(Math.abs(p.y-h.y)<h.r+.20&&distanceToSegmentXZ(p.x,p.z,h.x1,h.z1,h.x2,h.z2)<h.r+.22)return true;
+ }
+ for(const b of boxColliders){
+  if(p.y<b.top+.22&&p.y>b.top-.42&&Math.hypot(p.x-b.x,p.z-b.z)<b.r+.20)return true;
+ }
  // world boundary is a soft wall
  if(Math.hypot(p.x,p.z)>21.2)return true;
  return false;
@@ -333,7 +355,39 @@ function collectCrystals(time){
  });
 }
 
+function resolvePlayerCollisions(){
+ const feet=player.position.y;
+ const head=feet+PLAYER_BODY_HEIGHT;
+ // Keep the player's body outside tree trunks while allowing hands to reach them.
+ for(const t of trunkColliders){
+  if(head<t.y0||feet>t.y1)continue;
+  let dx=player.position.x-t.x,dz=player.position.z-t.z;
+  let dist=Math.hypot(dx,dz),minDist=t.r+PLAYER_RADIUS;
+  if(dist<minDist){
+   if(dist<.0001){dx=1;dz=0;dist=1;}
+   const push=minDist-dist;
+   player.position.x+=(dx/dist)*push;
+   player.position.z+=(dz/dist)*push;
+  }
+ }
+ // Branches and the fallen log are horizontal capsules.
+ for(const h of horizontalColliders){
+  if(head<h.y-h.r||feet>h.y+h.r)continue;
+  const dx=h.x2-h.x1,dz=h.z2-h.z1,len2=dx*dx+dz*dz;
+  const t=len2>0?THREE.MathUtils.clamp(((player.position.x-h.x1)*dx+(player.position.z-h.z1)*dz)/len2,0,1):0;
+  const cx=h.x1+t*dx,cz=h.z1+t*dz;
+  let ox=player.position.x-cx,oz=player.position.z-cz;
+  let dist=Math.hypot(ox,oz),minDist=h.r+PLAYER_RADIUS;
+  if(dist<minDist){
+   if(dist<.0001){ox=0;oz=1;dist=1;}
+   const push=minDist-dist;
+   player.position.x+=(ox/dist)*push;
+   player.position.z+=(oz/dist)*push;
+  }
+ }
+}
 function updateWorld(dt,time){
+ const previousY=player.position.y;
  // Apply gravity every frame so the player never hangs in midair.
  verticalVelocity = Math.max(verticalVelocity - GRAVITY * dt, -MAX_FALL_SPEED);
  player.position.y += verticalVelocity * dt;
@@ -342,14 +396,29 @@ function updateWorld(dt,time){
   player.position.y = MAX_PLAYER_HEIGHT;
   verticalVelocity = -2.5;
  }
- // The jungle floor is at y=0. Landing resets downward speed.
+ // Land on stump platforms when falling through their top surface.
+ if(verticalVelocity<=0){
+  for(const b of boxColliders){
+   const inside=Math.hypot(player.position.x-b.x,player.position.z-b.z)<b.r+PLAYER_RADIUS*.55;
+   if(inside&&previousY>=b.top-.02&&player.position.y<=b.top){
+    player.position.y=b.top;verticalVelocity=0;break;
+   }
+  }
+ }
+ // The jungle floor is y=0 in the local-floor reference space.
  if(player.position.y <= 0){
   player.position.y = 0;
   if(verticalVelocity < 0) verticalVelocity = 0;
  }
+ resolvePlayerCollisions();
  // Soft horizontal boundary.
  const r=Math.hypot(player.position.x,player.position.z);if(r>21.5){player.position.x*=21.5/r;player.position.z*=21.5/r}
- if(!renderer.xr.isPresenting){camera.position.y=1.62+Math.sin(time*.004)*.018;}
+ if(renderer.xr.isPresenting){
+  // Never add a desktop eye-height offset to the tracked XR head pose.
+  camera.position.set(0,0,0);
+ }else{
+  camera.position.y=1.62+Math.sin(time*.004)*.018;
+ }
  collectCrystals(time);
 }
 
