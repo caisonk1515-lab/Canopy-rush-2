@@ -11,7 +11,7 @@
 canvas{display:block;width:100%;height:100%}#hud{position:fixed;inset:0;pointer-events:none;z-index:3}
 .topbar{position:absolute;left:18px;right:18px;top:16px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .brand{display:flex;align-items:center;gap:10px;text-shadow:0 2px 14px #0009}.mark{width:40px;height:40px;border-radius:14px;background:linear-gradient(145deg,#d9ff73,#67dbad);display:grid;place-items:center;color:#0b3327;font-weight:1000;font-size:22px;box-shadow:0 6px 26px #8effb344}.brand h1{font-size:17px;letter-spacing:.16em;margin:0;font-weight:900}.brand small{display:block;font-size:10px;letter-spacing:.22em;color:#a3c9ba;margin-top:2px}
-.pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.pill{padding:9px 13px;border:1px solid #b8ffe329;background:var(--glass);border-radius:999px;font-size:12px;color:#c9f5df;backdrop-filter:blur(12px)}.pill strong{color:var(--lime);font-size:14px;margin-left:4px}
+.pills{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.pill{padding:9px 13px;border:1px solid #b8ffe329;background:var(--glass);border-radius:999px;font-size:12px;color:#c9f5df;backdrop-filter:blur(12px)}.pill strong{color:var(--lime);font-size:14px;margin-left:4px}.reset-btn{pointer-events:auto;cursor:pointer;color:#071d20;background:linear-gradient(115deg,#d9ff73,#8df0bc);border:0;font-weight:900}
 #centerCard{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 34px));padding:27px 28px 24px;border:1px solid #bcffe533;border-radius:26px;background:linear-gradient(145deg,rgba(7,32,34,.94),rgba(10,48,41,.9));box-shadow:0 24px 90px #0009;backdrop-filter:blur(18px);pointer-events:auto;text-align:center;transition:opacity .25s,transform .25s}
 #centerCard.hidden{opacity:0;transform:translate(-50%,-46%) scale(.97);pointer-events:none}.eyebrow{color:var(--lime);font-size:10px;font-weight:900;letter-spacing:.27em;text-transform:uppercase}.title{font-size:clamp(32px,7vw,54px);line-height:.98;font-weight:1000;letter-spacing:-.06em;margin:10px 0 12px}.title em{font-style:normal;color:var(--mint)}.intro{margin:0 auto 20px;max-width:390px;color:#bbd8ca;font-size:14px;line-height:1.55}.buttons{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.btn{border:0;border-radius:14px;padding:13px 20px;font-size:13px;font-weight:900;letter-spacing:.04em;cursor:pointer;pointer-events:auto;transition:transform .15s,filter .15s}.btn:active{transform:scale(.97)}.btn.primary{background:linear-gradient(115deg,#d9ff73,#8df0bc);color:#0b2b21;box-shadow:0 8px 24px #8effb32c}.btn.secondary{background:#d1ffe013;color:#e6fff1;border:1px solid #c9ffe42d}.btn:disabled{opacity:.4;cursor:not-allowed}
 .instructions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:19px;text-align:left}.tip{padding:10px;border-radius:13px;background:#d1ffe00b;border:1px solid #c9ffe414}.tip b{display:block;color:#dfffa5;font-size:11px;margin-bottom:4px}.tip span{font-size:10px;color:#9bbcaf;line-height:1.35;display:block}
@@ -30,7 +30,7 @@ canvas{display:block;width:100%;height:100%}#hud{position:fixed;inset:0;pointer-
 <div id="hud">
   <div class="topbar">
     <div class="brand"><div class="mark">CR</div><div><h1>CANOPY RUSH</h1><small>JUNGLE MOVEMENT LAB</small></div></div>
-    <div class="pills"><div class="pill">CRYSTALS <strong id="score">0 / 8</strong></div><div class="pill" id="modePill">DESKTOP MODE</div></div>
+    <div class="pills"><div class="pill">CRYSTALS <strong id="score">0 / 8</strong></div><div class="pill" id="modePill">DESKTOP MODE</div><button class="pill reset-btn" id="resetBtn" type="button">RESET</button></div>
   </div>
   <div id="centerCard">
     <div class="eyebrow">an original arm-swing adventure</div>
@@ -143,6 +143,7 @@ const grips=[renderer.xr.getControllerGrip(0),renderer.xr.getControllerGrip(1)];
 grips.forEach((g,i)=>{player.add(g);g.visible=false;});
 let handsInXRParent=false;
 const lastHandPos=[new THREE.Vector3(),new THREE.Vector3()];
+const lastHandPlayerPos=[new THREE.Vector3(),new THREE.Vector3()];
 const handWorldPos=[new THREE.Vector3(),new THREE.Vector3()];
 let lastHandInit=[false,false];
 
@@ -157,10 +158,22 @@ const vel=new THREE.Vector3();
 // Vertical physics for airborne movement.
 let verticalVelocity = 0;
 const GRAVITY = 12.5;
-const MAX_FALL_SPEED = 22;
+const MAX_FALL_SPEED = 20;
+const MAX_PLAYER_HEIGHT = 3.8;
+const MAX_PUSH_SPEED = 4.2;
 let touchStart=null, lookTouch=null;
 function showToast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(showToast.t);showToast.t=setTimeout(()=>el.classList.remove('show'),1800)}
 function setStatus(t){$('status').textContent=t}
+function resetPlayer(){
+ player.position.set(0,0,8);
+ verticalVelocity=0;vel.set(0,0,0);
+ lastHandInit=[false,false];
+ lastHandPos.forEach(v=>v.set(0,0,0));
+ lastHandPlayerPos.forEach(v=>v.set(0,0,0));
+ showToast('Back at the starting spot');
+ setStatus(xrActive?'Reset — use the thumbstick or push off the floor':'Reset to start');
+}
+$('resetBtn').addEventListener('click',resetPlayer);
 function startGame(){playing=true;$('centerCard').classList.add('hidden');setStatus(xrActive?'VR active — push off surfaces with your hands':'Explore: WASD + mouse, or use the touch stick');}
 $('playBtn').addEventListener('click',()=>{startGame();if(matchMedia('(pointer:fine)').matches)renderer.domElement.requestPointerLock?.()});
 $('vrBtn').addEventListener('click',async()=>{
@@ -168,7 +181,7 @@ $('vrBtn').addEventListener('click',async()=>{
  try{
   const supported=await navigator.xr.isSessionSupported('immersive-vr');
   if(!supported){showToast('This browser does not report immersive VR support.');return;}
-  const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor','hand-tracking']});
+  const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['bounded-floor','hand-tracking','dom-overlay'],domOverlay:{root:document.body}});
   await renderer.xr.setSession(session);
   xrActive=true;$('modePill').textContent='QUEST VR';$('vrBtn').textContent='VR ACTIVE';startGame();
   session.addEventListener('end',()=>{xrActive=false;$('modePill').textContent='DESKTOP MODE';$('vrBtn').textContent='ENTER VR';setStatus('VR ended — continue in browser or re-enter VR')});
@@ -179,7 +192,7 @@ if(navigator.xr){navigator.xr.isSessionSupported('immersive-vr').then(ok=>{if(ok
 renderer.domElement.addEventListener('click',()=>{if(!xrActive&&matchMedia('(pointer:fine)').matches&&playing)renderer.domElement.requestPointerLock?.()});
 document.addEventListener('pointerlockchange',()=>{pointerLocked=document.pointerLockElement===renderer.domElement});
 document.addEventListener('mousemove',e=>{if(pointerLocked){desktopYaw-=e.movementX*.0022;desktopPitch-=e.movementY*.0018;desktopPitch=THREE.MathUtils.clamp(desktopPitch,-1.15,1.15)}});
-window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='Escape'&&playing&&!xrActive){$('centerCard').classList.remove('hidden');playing=false}});
+window.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyR')resetPlayer();if(e.code==='Escape'&&playing&&!xrActive){$('centerCard').classList.remove('hidden');playing=false}});
 window.addEventListener('keyup',e=>keys[e.code]=false);
 // Touch stick + right-side drag look.
 const pad=$('touchControls'), stick=$('stick');
@@ -194,7 +207,7 @@ renderer.domElement.addEventListener('pointerup',e=>{if(lookTouch&&lookTouch.id=
 
 // Hand contact approximation: palms can push off the forest floor, tree trunks and platforms.
 function isHandTouching(p){
- if(p.y<.20)return true;
+ if(p.y<.38)return true;
  for(const t of trunkColliders){if(p.y>=t.y0-.18&&p.y<=t.y1+.18&&Math.hypot(p.x-t.x,p.z-t.z)<t.r+.20)return true;}
  for(const b of boxColliders){if(p.x>b.x-b.w-.16&&p.x<b.x+b.w+.16&&p.z>b.z-b.d-.16&&p.z<b.z+b.d+.16&&p.y<b.top+.22&&p.y>b.top-.42)return true;}
  // world boundary is a soft wall
@@ -204,6 +217,9 @@ function isHandTouching(p){
 function clampPush(v){const l=v.length();if(l>.24)v.multiplyScalar(.24/l);return v}
 function updateHands(dt){
  const inXR=renderer.xr.isPresenting;
+ const framePlayerPosition=player.position.clone();
+ const handDeltas=[new THREE.Vector3(),new THREE.Vector3()];
+ const canPush=[false,false];
  for(let i=0;i<2;i++){
   let current;
   if(inXR){
@@ -221,14 +237,21 @@ function updateHands(dt){
    handGroups[i].position.copy(target);current=new THREE.Vector3();handGroups[i].getWorldPosition(current);handWorldPos[i].copy(current);
   }
   if(lastHandInit[i]){
-   const delta=lastHandPos[i].clone().sub(current);
+   // Remove the virtual rig's own movement from the hand delta. Only real hand motion should push the player.
+   const delta=lastHandPos[i].clone().sub(current).add(framePlayerPosition).sub(lastHandPlayerPos[i]);
    if(delta.length()<.42&&delta.length()>.002&&isHandTouching(current)){
-    clampPush(delta);player.position.addScaledVector(delta,1.03);
-    // A downward hand push launches the player upward; gravity then pulls them back down.
-    if(inXR && delta.y > 0) verticalVelocity = Math.min(verticalVelocity + delta.y * 5.5, 8.5);
+    clampPush(delta);handDeltas[i].copy(delta);canPush[i]=true;
    }
   }
-  lastHandPos[i].copy(current);lastHandInit[i]=true;
+  lastHandPos[i].copy(current);lastHandPlayerPos[i].copy(framePlayerPosition);lastHandInit[i]=true;
+ }
+ // Apply both hand pushes after sampling both controller poses.
+ for(let i=0;i<2;i++)if(canPush[i]){
+  player.position.addScaledVector(handDeltas[i],1.03);
+  // A downward hand stroke gives a modest upward impulse, capped to prevent runaway launches.
+  if(inXR && handDeltas[i].y>0 && player.position.y<MAX_PLAYER_HEIGHT){
+   verticalVelocity=Math.min(verticalVelocity+handDeltas[i].y*2.6,MAX_PUSH_SPEED);
+  }
  }
  if(!inXR){
   // Draw simple forearms to the animated desktop palms.
@@ -252,6 +275,24 @@ function updateDesktop(dt){
  camera.rotation.order='YXZ';camera.rotation.y=desktopYaw;camera.rotation.x=desktopPitch;
 }
 
+function updateXRThumbstick(dt){
+ if(!playing||!renderer.xr.isPresenting)return;
+ const session=renderer.xr.getSession();if(!session)return;
+ let sx=0,sy=0;
+ for(const source of session.inputSources){
+  if(source.handedness!=='left'||!source.gamepad)continue;
+  const axes=source.gamepad.axes;
+  if(axes.length>=4){sx=axes[axes.length-2]||0;sy=axes[axes.length-1]||0;}
+  else if(axes.length>=2){sx=axes[0]||0;sy=axes[1]||0;}
+  break;
+ }
+ const input=new THREE.Vector2(sx,sy);if(input.length()<.18)return;if(input.length()>1)input.normalize();
+ const forward=new THREE.Vector3();camera.getWorldDirection(forward);forward.y=0;if(forward.lengthSq()<.001)return;forward.normalize();
+ const right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
+ const move=right.multiplyScalar(input.x).addScaledVector(forward,-input.y);
+ player.position.addScaledVector(move,dt*3.4);
+}
+
 function collectCrystals(time){
  const p=new THREE.Vector3();camera.getWorldPosition(p);
  crystals.forEach((c,i)=>{if(c.taken)return;c.group.rotation.y=time*.0008+i;c.group.position.y=c.baseY+Math.sin(time*.0015+i)*.16;
@@ -263,6 +304,11 @@ function updateWorld(dt,time){
  // Apply gravity every frame so the player never hangs in midair.
  verticalVelocity = Math.max(verticalVelocity - GRAVITY * dt, -MAX_FALL_SPEED);
  player.position.y += verticalVelocity * dt;
+ // Hard ceiling prevents runaway upward launches; above it, force a quick fall.
+ if(player.position.y > MAX_PLAYER_HEIGHT){
+  player.position.y = MAX_PLAYER_HEIGHT;
+  verticalVelocity = -2.5;
+ }
  // The jungle floor is at y=0. Landing resets downward speed.
  if(player.position.y <= 0){
   player.position.y = 0;
@@ -276,7 +322,7 @@ function updateWorld(dt,time){
 
 function animate(time){
  const dt=Math.min(.04,prevTime?(time-prevTime)/1000:.016);prevTime=time;
- updateDesktop(dt);updateHands(dt);updateWorld(dt,time);
+ updateDesktop(dt);updateHands(dt);updateXRThumbstick(dt);updateWorld(dt,time);
  renderer.render(scene,camera);
 }
 renderer.setAnimationLoop(animate);
