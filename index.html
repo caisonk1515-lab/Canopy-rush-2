@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#101820">
-<title>Facility Run — WebXR</title>
+<title>Facility Run: Night Shift — WebXR</title>
 <style>
 :root{--mint:#b8f1d1;--lime:#d8ff80;--ink:#101820;--glass:rgba(5,13,20,.82)}
 *{box-sizing:border-box}
@@ -38,6 +38,10 @@ canvas{display:block;width:100%;height:100%}
 #status{position:absolute;left:50%;bottom:17px;transform:translateX(-50%);padding:8px 13px;border-radius:999px;background:rgba(3,10,15,.72);border:1px solid #d7fff01b;color:#bfd2ca;font-size:11px;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
 #toast{position:absolute;left:50%;top:72px;transform:translateX(-50%);padding:10px 15px;border-radius:12px;background:#08131df2;border:1px solid #d7fff035;color:#effff6;font-size:12px;opacity:0;transition:opacity .2s;white-space:nowrap}
 #toast.show{opacity:1}
+#scareFlash{position:absolute;inset:0;z-index:8;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(255,42,32,.16),rgba(0,0,0,.88));transition:opacity .08s}
+#scareFlash.active{opacity:1}
+@keyframes scareFlicker{0%{opacity:0}12%{opacity:.95}28%{opacity:.18}43%{opacity:.8}61%{opacity:.06}78%{opacity:.68}100%{opacity:0}}
+#scareFlash.burst{animation:scareFlicker .72s steps(2,end) both}
 #touchControls{display:none;position:absolute;left:17px;bottom:27px;width:120px;height:120px;border-radius:50%;border:1px solid #d7fff044;background:#06131b88;pointer-events:auto}
 #stick{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:#d8ff80a8;border:1px solid #f0ffd9}
 #touchSprint{display:none;position:absolute;right:18px;bottom:33px;padding:16px 19px;border-radius:15px;border:1px solid #d8ff8066;background:#0a171dcc;color:#eaffcf;font-weight:950;pointer-events:auto;touch-action:none}
@@ -63,9 +67,9 @@ canvas{display:block;width:100%;height:100%}
   </div>
  </div>
  <div id="card">
-  <div class="eyebrow">an original VR facility escape game</div>
+  <div class="eyebrow">facility run • night shift</div>
   <div class="title">DON'T GET<br><em>CAUGHT.</em></div>
-  <p class="intro">Find 3 power fuses and reach the exit. Something is roaming the facility. Keep moving, use the rooms for cover, and sprint when you need to.</p>
+  <p class="intro">A sealed research facility. Flickering lights, stained concrete, metal corridors, and something moving in the dark. Find 3 power fuses and escape before it catches you.</p>
   <div class="buttons"><button class="btn primary" id="playBtn">PLAY</button><button class="btn secondary" id="vrBtn">ENTER VR</button></div>
   <div class="instructions">
    <div class="tip"><b>VR MOVE</b><span>Use the left thumbstick to move. Press and hold the left stick down to sprint.</span></div>
@@ -74,6 +78,7 @@ canvas{display:block;width:100%;height:100%}
   </div>
  </div>
  <div id="toast"></div>
+ <div id="scareFlash" aria-hidden="true"></div>
  <div id="touchControls"><div id="stick"></div></div>
  <button id="touchSprint" type="button">HOLD TO SPRINT</button>
  <div id="lookHint">DRAG RIGHT SIDE TO LOOK</div>
@@ -81,6 +86,7 @@ canvas{display:block;width:100%;height:100%}
 </div>
 <script type="module">
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const $ = id => document.getElementById(id);
 const scene = new THREE.Scene();
@@ -92,25 +98,132 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.1;
+renderer.toneMappingExposure=1.18;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.xr.enabled=true;
 try{renderer.xr.setReferenceSpaceType('local-floor')}catch(e){}
 document.body.insertBefore(renderer.domElement,document.body.firstChild);
 
 scene.add(new THREE.HemisphereLight(0xc5d9e5,0x1b2830,1.35));
-const mainLight=new THREE.DirectionalLight(0xdce8ec,1.2);mainLight.position.set(-9,18,7);scene.add(mainLight);
+const mainLight=new THREE.DirectionalLight(0xdce8ec,1.65);mainLight.position.set(-9,18,7);mainLight.castShadow=true;
+mainLight.shadow.mapSize.set(1024,1024);
+mainLight.shadow.camera.left=-23;mainLight.shadow.camera.right=23;mainLight.shadow.camera.top=28;mainLight.shadow.camera.bottom=-28;
+mainLight.shadow.bias=-.00025;scene.add(mainLight);
 const playerLight=new THREE.PointLight(0x9bd9d0,1.4,13);playerLight.position.set(0,2.2,15);scene.add(playerLight);
 
 const mat=(color,rough=.82,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
-const floorMat=mat(0x38444a),wallMat=mat(0x58646a),darkWall=mat(0x29343b),trimMat=mat(0x9aa8a8,.55,.2);
-const crateMat=mat(0x6a6253),lockerMat=mat(0x40545c,.56,.25),warningMat=mat(0xc18a37,.62,.12);
-const playerMat=mat(0x688e82),pantsMat=mat(0x263b4d),bootMat=mat(0x111a21),skinMat=mat(0x9b8067);
-const monsterMat=mat(0x344d49,.7),monsterDark=mat(0x162b2c,.66),eyeMat=new THREE.MeshStandardMaterial({color:0xff634b,emissive:0x9a160a,emissiveIntensity:2.1});
+function makeSurfaceTexture(base,accent,kind='concrete'){
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle=base;ctx.fillRect(0,0,512,512);
+ // Fine grain and mottling provide visible surface variation without downloading assets.
+ for(let i=0;i<11500;i++){
+  const x=Math.random()*512,y=Math.random()*512,a=.025+Math.random()*.13;
+  ctx.fillStyle=accent.replace(')',','+a+')').replace('rgb','rgba');
+  const size=kind==='fabric'?1+Math.random()*2:1+Math.random()*3;
+  ctx.fillRect(x,y,size,size);
+ }
+ if(kind==='concrete'||kind==='floor'){
+  ctx.strokeStyle='rgba(5,12,16,.20)';ctx.lineWidth=2;
+  for(let y=0;y<=512;y+=128){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(512,y);ctx.stroke();}
+  for(let x=0;x<=512;x+=128){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke();}
+  for(let i=0;i<30;i++){
+   const x=Math.random()*512,y=Math.random()*512;
+   ctx.strokeStyle='rgba(5,10,12,.12)';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+8+Math.random()*30,y-2+Math.random()*5);ctx.stroke();
+  }
+ }
+ if(kind==='metal'){
+  for(let y=24;y<512;y+=72){
+   ctx.fillStyle='rgba(235,245,245,.09)';ctx.fillRect(0,y,512,3);
+   for(let x=22;x<512;x+=88){
+    ctx.fillStyle='rgba(8,14,18,.38)';ctx.beginPath();ctx.arc(x,y+12,3,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='rgba(235,245,245,.4)';ctx.beginPath();ctx.arc(x-1,y+11,1.2,0,Math.PI*2);ctx.fill();
+   }
+  }
+ }
+ if(kind==='fabric'){
+  ctx.strokeStyle='rgba(220,240,230,.08)';ctx.lineWidth=1;
+  for(let y=0;y<512;y+=4){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(512,y);ctx.stroke();}
+  for(let x=0;x<512;x+=4){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,512);ctx.stroke();}
+ }
+ if(kind==='skin'){
+  for(let i=0;i<360;i++){
+   const x=Math.random()*512,y=Math.random()*512,r=2+Math.random()*12;
+   ctx.fillStyle=Math.random()>.5?'rgba(2,12,11,.12)':'rgba(160,190,160,.08)';
+   ctx.beginPath();ctx.ellipse(x,y,r,r*.45,Math.random()*3,0,Math.PI*2);ctx.fill();
+  }
+ }
+ const tex=new THREE.CanvasTexture(canvas);
+ tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+ tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ return tex;
+}
+function applyTexture(material,texture,rx=2,ry=2,bump=.035){
+ const map=texture.clone();map.needsUpdate=true;map.repeat.set(rx,ry);
+ material.map=map;material.bumpMap=map;material.bumpScale=bump;material.needsUpdate=true;
+}
+const concreteTex=makeSurfaceTexture('rgb(88,101,105)','rgb(25,33,36)','concrete');
+const floorTex=makeSurfaceTexture('rgb(49,61,66)','rgb(18,27,31)','floor');
+const metalTex=makeSurfaceTexture('rgb(69,83,88)','rgb(17,25,29)','metal');
+const crateTex=makeSurfaceTexture('rgb(91,83,67)','rgb(23,22,18)','concrete');
+const fabricTex=makeSurfaceTexture('rgb(54,91,83)','rgb(19,31,29)','fabric');
+const pantsTex=makeSurfaceTexture('rgb(33,53,69)','rgb(10,16,22)','fabric');
+const skinTex=makeSurfaceTexture('rgb(40,65,59)','rgb(8,17,16)','skin');
+const floorMat=mat(0x38444a,.48,.18),wallMat=mat(0x58646a,.9),darkWall=mat(0x29343b,.94),trimMat=mat(0x9aa8a8,.48,.32);
+applyTexture(floorMat,floorTex,8,10,.055);
+applyTexture(wallMat,concreteTex,3,2,.045);
+applyTexture(darkWall,metalTex,3,2,.03);
+const crateMat=mat(0x6a6253,.86),lockerMat=mat(0x40545c,.48,.38),warningMat=mat(0xc18a37,.62,.12);
+applyTexture(crateMat,crateTex,2,2,.04);applyTexture(lockerMat,metalTex,1.8,1.8,.025);
+const playerMat=mat(0x688e82,.88),pantsMat=mat(0x263b4d,.92),bootMat=mat(0x111a21,.56,.15),skinMat=mat(0x9b8067);
+applyTexture(playerMat,fabricTex,1,2,.018);applyTexture(pantsMat,pantsTex,1,2,.016);
+const monsterMat=mat(0x344d49,.78),monsterDark=mat(0x162b2c,.72),eyeMat=new THREE.MeshStandardMaterial({color:0xff634b,emissive:0x9a160a,emissiveIntensity:2.1});
 const fuseMat=new THREE.MeshStandardMaterial({color:0xc9ff80,emissive:0x83bb36,emissiveIntensity:1.8,metalness:.25,roughness:.3});
+applyTexture(monsterMat,skinTex,2,2,.025);
+monsterMat.bumpScale=.045;monsterMat.needsUpdate=true;
 
 const player=new THREE.Group();scene.add(player);player.position.set(0,0,19);
 camera.position.set(0,1.62,0);player.add(camera);
 const avatar=new THREE.Group();player.add(avatar);
+// Scare face is attached to the headset camera so it fills the view briefly in VR.
+const scareGroup=new THREE.Group();camera.add(scareGroup);scareGroup.position.set(0,-.02,-.58);scareGroup.visible=false;
+const scareHead=new THREE.Mesh(new THREE.SphereGeometry(.31,24,18),monsterMat);scareHead.scale.set(1.2,1.08,.72);scareGroup.add(scareHead);
+const scareJaw=new THREE.Mesh(new THREE.SphereGeometry(.24,18,14),monsterDark);scareJaw.scale.set(1,.5,.75);scareJaw.position.set(0,-.20,-.10);scareGroup.add(scareJaw);
+for(let side of [-1,1]){
+ const eye=new THREE.Mesh(new THREE.SphereGeometry(.075,14,12),eyeMat);eye.position.set(side*.14,.055,-.235);scareGroup.add(eye);
+ const brow=new THREE.Mesh(new THREE.CapsuleGeometry(.05,.16,4,8),monsterDark);brow.position.set(side*.14,.15,-.21);brow.rotation.z=side*-.25;scareGroup.add(brow);
+}
+let scareUntil=0,scareStarted=0;
+function triggerScare(now){
+ scareStarted=now;scareUntil=now+820;scareGroup.visible=true;scareGroup.scale.setScalar(.08);
+ const flash=$('scareFlash');flash.classList.remove('burst');void flash.offsetWidth;flash.classList.add('burst');
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(AudioCtx){
+   const ac=triggerScare.audio||(triggerScare.audio=new AudioCtx());
+   if(ac.state==='suspended')ac.resume();
+   const osc=ac.createOscillator(),gain=ac.createGain();
+   osc.type='sawtooth';osc.frequency.setValueAtTime(180,ac.currentTime);osc.frequency.exponentialRampToValueAtTime(54,ac.currentTime+.38);
+   gain.gain.setValueAtTime(.0001,ac.currentTime);gain.gain.exponentialRampToValueAtTime(.20,ac.currentTime+.025);gain.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.48);
+   osc.connect(gain);gain.connect(ac.destination);osc.start();osc.stop(ac.currentTime+.5);
+  }
+ }catch(e){}
+}
+function updateScare(now){
+ if(!scareUntil)return;
+ const t=(now-scareStarted)/820;
+ scareGroup.visible=t<1;
+ if(t<1){
+  const pulse=1+Math.sin(t*Math.PI*7)*.06;
+  scareGroup.scale.setScalar((.08+1.65*Math.sin(Math.min(1,t)*Math.PI/2))*pulse);
+  scareGroup.rotation.z=Math.sin(t*19)*.08;
+ }else{
+  scareUntil=0;scareGroup.visible=false;
+  $('scareFlash').classList.remove('active','burst');
+ }
+}
 const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.48,5,10),playerMat);torso.position.set(0,1.08,0);avatar.add(torso);
 const belt=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.12,12),trimMat);belt.position.set(0,.82,0);avatar.add(belt);
 const legPivots=[];
@@ -132,7 +245,10 @@ for(let i=0;i<2;i++){
 const solidBoxes=[];
 const hitboxDebug=new THREE.Group();scene.add(hitboxDebug);hitboxDebug.visible=false;
 function addBox(name,x,y,z,w,h,d,material,solid=true){
- const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+ const bevel=Math.max(.006,Math.min(.085,w/5,h/5,d/5));
+ const geometry=new RoundedBoxGeometry(w,h,d,3,bevel);
+ const mesh=new THREE.Mesh(geometry,material);
+ mesh.castShadow=true;mesh.receiveShadow=true;
  mesh.position.set(x,y,z);mesh.name=name;scene.add(mesh);
  if(solid){
   solidBoxes.push({name,x,z,hx:w/2,hz:d/2,minY:y-h/2,maxY:y+h/2});
@@ -141,7 +257,7 @@ function addBox(name,x,y,z,w,h,d,material,solid=true){
  }
  return mesh;
 }
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(36,48),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.05;scene.add(floor);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(36,48,12,16),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.05;floor.receiveShadow=true;scene.add(floor);
 for(let x=-16;x<=16;x+=4){
  const line=new THREE.Mesh(new THREE.BoxGeometry(.025,.008,46),new THREE.MeshBasicMaterial({color:0x69777a,transparent:true,opacity:.5}));
  line.position.set(x,.002,0);scene.add(line);
@@ -191,6 +307,21 @@ addBox('east locker',14,1,1,1.2,2,1.1,lockerMat);
 addBox('work bench',-10,.55,6,3,.9,1.1,lockerMat);
 addBox('generator',10,.9,7,1.6,1.8,1.5,lockerMat);
 
+// Rounded industrial pipework breaks up long flat corridors.
+const pipeMat=mat(0x718187,.38,.62);applyTexture(pipeMat,metalTex,1.2,3,.018);
+function addPipe(points,radius=.075){
+ const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+ const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,40,radius,8,false),pipeMat);
+ mesh.castShadow=true;scene.add(mesh);
+}
+for(const side of [-1,1]){
+ addPipe([[side*17.55,.55,-22],[side*17.55,.55,-10],[side*17.55,.55,2],[side*17.55,.55,13],[side*17.55,.55,22]],.09);
+ addPipe([[side*17.55,3.25,-22],[side*17.55,3.25,-10],[side*17.55,3.25,2],[side*17.55,3.25,13],[side*17.55,3.25,22]],.065);
+ for(let z=-18;z<=18;z+=6){
+  const vent=addBox('wall air vent',side*17.68,2.8,z,.08,.65,1.5,lockerMat,false);
+  for(let k=0;k<5;k++)addBox('vent slot',side*17.62,2.58+k*.105,z,.035,.018,1.1,darkWall,false);
+ }
+}
 // Wall panels, vents and warning stripes are decorative, not extra invisible blockers.
 for(const side of [-1,1]){
  for(let z=-20;z<=20;z+=5){
@@ -245,19 +376,44 @@ const patrols=[
 ];
 function makeMonster(index,x,z){
  const root=new THREE.Group();scene.add(root);root.position.set(x,0,z);
- const shell=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.64,5,10),monsterMat);shell.position.y=1.05;root.add(shell);
- const chest=new THREE.Mesh(new THREE.SphereGeometry(.35,12,10),monsterDark);chest.scale.set(1,.78,.72);chest.position.set(0,1.18,.04);root.add(chest);
- const head=new THREE.Mesh(new THREE.SphereGeometry(.29,14,12),monsterMat);head.scale.set(.92,1.16,.9);head.position.set(0,1.78,-.04);root.add(head);
- for(let side of [-1,1]){
-  const eye=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),eyeMat);eye.position.set(side*.12,1.82,-.29);root.add(eye);
-  const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.085,.45,4,8),monsterDark);arm.position.set(side*.39,1.04,.02);arm.rotation.z=side*.16;root.add(arm);
-  const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.10,.42,4,8),monsterDark);leg.position.set(side*.18,.35,.02);root.add(leg);
+ const shell=new THREE.Mesh(new THREE.CapsuleGeometry(.37,.72,10,18),monsterMat);shell.position.y=1.05;root.add(shell);
+ shell.scale.set(1.05,1.0,.86);
+ const chest=new THREE.Mesh(new THREE.SphereGeometry(.38,20,16),monsterDark);chest.scale.set(1,.82,.82);chest.position.set(0,1.22,.02);root.add(chest);
+ const headPivot=new THREE.Group();headPivot.position.set(0,1.72,-.06);root.add(headPivot);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.31,24,18),monsterMat);head.scale.set(.92,1.12,.92);headPivot.add(head);
+ const jaw=new THREE.Mesh(new THREE.SphereGeometry(.235,20,14),monsterDark);jaw.scale.set(1,.58,.82);jaw.position.set(0,-.19,-.12);headPivot.add(jaw);
+ for(let row=0;row<2;row++)for(let i=-2;i<=2;i++){
+  const tooth=new THREE.Mesh(new THREE.ConeGeometry(.035,.12,7),trimMat);tooth.position.set(i*.072,-.20+(row?.105:0),-.29);tooth.rotation.x=Math.PI;headPivot.add(tooth);
  }
- const debug=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.48,.48,2.15,12)),new THREE.LineBasicMaterial({color:0xff6655}));
+ const eyes=[];
+ for(let side of [-1,1]){
+  const socket=new THREE.Mesh(new THREE.SphereGeometry(.105,14,10),monsterDark);socket.position.set(side*.15,.045,-.245);headPivot.add(socket);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.064,14,12),eyeMat);eye.position.set(side*.15,.045,-.315);headPivot.add(eye);eyes.push(eye);
+  const brow=new THREE.Mesh(new THREE.CapsuleGeometry(.045,.17,4,8),monsterDark);brow.position.set(side*.15,.145,-.28);brow.rotation.z=side*-.28;headPivot.add(brow);
+ }
+ const armPivots=[],legPivots=[];
+ for(let side of [-1,1]){
+  const arm=new THREE.Group();arm.position.set(side*.39,1.25,.02);root.add(arm);armPivots.push(arm);
+  const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.115,.43,6,12),monsterDark);upper.position.y=-.25;upper.rotation.z=side*.14;arm.add(upper);
+  const claw=new THREE.Mesh(new THREE.SphereGeometry(.15,14,12),monsterMat);claw.position.set(side*.03,-.52,-.04);claw.scale.set(.85,.68,1.1);arm.add(claw);
+  for(let f=0;f<3;f++){
+   const finger=new THREE.Mesh(new THREE.ConeGeometry(.035,.20,7),trimMat);finger.position.set((f-1)*.09,-.63,-.09);finger.rotation.x=Math.PI-.2;arm.add(finger);
+  }
+  const leg=new THREE.Group();leg.position.set(side*.18,.48,.02);root.add(leg);legPivots.push(leg);
+  const thigh=new THREE.Mesh(new THREE.CapsuleGeometry(.13,.38,6,12),monsterDark);thigh.position.y=-.18;leg.add(thigh);
+  const shin=new THREE.Mesh(new THREE.CapsuleGeometry(.10,.32,6,12),monsterMat);shin.position.set(0,-.47,-.04);leg.add(shin);
+  const foot=new THREE.Mesh(new THREE.SphereGeometry(.14,12,10),monsterDark);foot.scale.set(1,.55,1.35);foot.position.set(0,-.67,-.12);leg.add(foot);
+ }
+ const spineGroup=new THREE.Group();root.add(spineGroup);
+ for(let i=0;i<5;i++){
+  const spike=new THREE.Mesh(new THREE.ConeGeometry(.10,.34,7),monsterDark);spike.position.set(0,1.28+i*.16,.28+i*.12);spike.rotation.x=Math.PI/2;spineGroup.add(spike);
+ }
+ const debug=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.48,.48,2.15,16)),new THREE.LineBasicMaterial({color:0xff6655}));
  debug.position.y=1.075;root.add(debug);debug.visible=false;
- const light=new THREE.PointLight(0xff3527,.45,3.2);light.position.set(0,1.8,-.1);root.add(light);
- monsters.push({root,index,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug});
+ const light=new THREE.PointLight(0xff3527,.55,4);light.position.set(0,1.8,-.2);root.add(light);
+ monsters.push({root,index,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug,armPivots,legPivots,headPivot,shell,chest,eyes});
 }
+
 makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
 
 // Player body collision capsule and visible body. Hitbox toggle shows collider outlines.
@@ -543,17 +699,22 @@ function updateMonsters(dt,time){
    if(before.distanceTo(mp)<.008&&!canSee)m.target=(m.target+1)%m.patrol.length;
    m.root.rotation.y=Math.atan2(-vx,-vz);
   }
-  const stride=Math.sin(time*.009+m.phase)*.36;
-  // The two visible lower-leg meshes are children 5 and 8.
-  m.root.children.forEach((part,i)=>{if(i===5||i===8)part.rotation.x=stride*(i===5?1:-1);});
+  const stride=Math.sin(time*.010+m.phase)*.46;
+  m.legPivots[0].rotation.x=stride;m.legPivots[1].rotation.x=-stride;
+  m.armPivots[0].rotation.x=-stride*.72-.18;m.armPivots[1].rotation.x=stride*.72-.18;
+  m.headPivot.rotation.x=Math.sin(time*.002+m.phase)*.07;
+  m.headPivot.rotation.y=Math.sin(time*.0013+m.phase)*.12;
+  const breath=1+Math.sin(time*.004+m.phase)*.025;
+  m.shell.scale.y=breath;m.chest.scale.y=.82*breath;
+  const blink=(Math.sin(time*.003+m.phase*4)>.985)?.18:1;
+  m.eyes.forEach(e=>e.scale.y=blink);
   // Capsule hitbox collision against the player's body capsule.
   if(playing&&!finished&&time>caughtUntil&&dist<m.radius+PLAYER_RADIUS&&
      player.position.y<m.height&&player.position.y+PLAYER_HEIGHT>0){
    caughtUntil=time+1900;
    horizontalVelocity.set(0,0,0);verticalVelocity=0;
-   player.position.set(0,0,19);
-   toast('CAUGHT — the facility sent you back to the entrance.');
-   status('Keep moving. The creatures patrol the rooms.');
+   triggerScare(time);
+   toast('CAUGHT');status('The creature caught you. Back to the entrance...');
   }
  }
 }
@@ -591,6 +752,11 @@ function animate(time){
   updateFuses(time);
   updateExit();
  }
+ if(caughtUntil&&time>caughtUntil){
+  player.position.set(0,0,19);horizontalVelocity.set(0,0,0);verticalVelocity=0;caughtUntil=0;
+  status('Find 3 fuses. Keep out of sight of the creatures.');
+ }
+ updateScare(time);
  if(renderer.xr.isPresenting){
   // The real headset pose controls the camera only; virtual player feet are separate game coordinates.
   camera.position.set(0,0,0);
