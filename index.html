@@ -62,7 +62,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
-   <button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
+   <button class="pill pill-btn" id="calibrateBtn" type="button">CALIBRATE HEIGHT</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
    <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
   </div>
  </div>
@@ -188,6 +188,18 @@ const player=new THREE.Group();scene.add(player);player.position.set(0,0,19);
 camera.position.set(0,1.62,0);player.add(camera);
 // Keep the body in the same moving coordinate space as the player and camera.
 const avatar=new THREE.Group();player.add(avatar);
+let calibratedAvatarScale=1;
+function calibrateHeight(){
+ if(!renderer.xr.isPresenting){toast('Enter VR before calibrating height.');return;}
+ const view=renderer.xr.getCamera(camera),headWorld=new THREE.Vector3();
+ view.getWorldPosition(headWorld);player.updateMatrixWorld(true);
+ const headLocal=player.worldToLocal(headWorld);
+ if(!Number.isFinite(headLocal.y)||headLocal.y<.7||headLocal.y>2.4){toast('Headset tracking not ready. Try again.');return;}
+ calibratedAvatarScale=THREE.MathUtils.clamp(headLocal.y/1.62,.78,1.22);
+ avatar.scale.set(1,calibratedAvatarScale,1);
+ toast('Height calibrated.');
+}
+$('calibrateBtn').addEventListener('click',calibrateHeight);
 // Scare face is attached to the headset camera so it fills the view briefly in VR.
 const scareGroup=new THREE.Group();camera.add(scareGroup);scareGroup.position.set(0,-.02,-.58);scareGroup.visible=false;
 const scareHead=new THREE.Mesh(new THREE.SphereGeometry(.31,24,18),monsterMat);scareHead.scale.set(1.2,1.08,.72);scareGroup.add(scareHead);
@@ -696,7 +708,7 @@ function updatePlayer(dt,time){
  if(renderer.xr.isPresenting){
   for(let i=0;i<2;i++){
    const handWorld=new THREE.Vector3();
-   controllerGrips[i].updateMatrixWorld(true);controllerGrips[i].getWorldPosition(handWorld);
+   controllers[i].updateMatrixWorld(true);controllers[i].getWorldPosition(handWorld);
    const hand=avatar.worldToLocal(handWorld);
    const shoulder=new THREE.Vector3(i===0?-.31:.31,1.38,0);
    const reach=hand.clone().sub(shoulder);
