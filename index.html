@@ -492,6 +492,7 @@ let verticalVelocity=0;
 const PLAYER_RADIUS=.31,PLAYER_HEIGHT=1.72,GRAVITY=15,MAX_FALL=22;
 const WALK_SPEED=3.3,SPRINT_SPEED=6.8;
 let trackedBodyHeight=PLAYER_HEIGHT; // updated from the live local-floor headset pose
+const trackedRoomOffset=new THREE.Vector3(); // live headset position within the local-floor reference space
 let sprintHeld=false,touchSprintHeld=false,xrJumpHeld=false;
 let touchStart=null,lookTouch=null,moveInput={x:0,y:0};
 
@@ -501,6 +502,9 @@ function toast(text){
 }
 function status(text){$('status').textContent=text;}
 function setScore(){ $('fuses').textContent=score+' / 3'; }
+function getActorPosition(target=new THREE.Vector3()){
+ return target.copy(player.position).add(trackedRoomOffset);
+}
 function resetMonsters(){
  for(const m of monsters){m.root.position.set(m.spawnX,0,m.spawnZ);m.target=0;}
 }
@@ -698,16 +702,23 @@ function getViewForward(){
  if(f.lengthSq()<1e-5)return new THREE.Vector3(0,0,-1);
  return f.normalize();
 }
-function updatePlayer(dt,time){
- // local-floor reports the headset's real height above the floor, including crouching and standing.
- if(renderer.xr.isPresenting){
-  // WebXR updates the base camera's local transform relative to the player rig.
-  // Read that local pose directly instead of converting the XR array-camera world position.
-  const headsetHeight=camera.position.y;
-  if(Number.isFinite(headsetHeight)&&headsetHeight>.65&&headsetHeight<2.5){
-   trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(headsetHeight+.08,1.0,2.15),14,dt);
+function updatePlayer(dt,time,xrFrame){
+ // Read the actual headset pose from the current WebXR frame.
+ // Three.js keeps this tracking pose in XRFrame, not camera.position.
+ if(renderer.xr.isPresenting&&xrFrame){
+  const referenceSpace=renderer.xr.getReferenceSpace?.();
+  const viewerPose=referenceSpace?xrFrame.getViewerPose(referenceSpace):null;
+  if(viewerPose){
+   const head=viewerPose.transform.position;
+   if(Number.isFinite(head.x)&&Number.isFinite(head.y)&&Number.isFinite(head.z)&&head.y>.65&&head.y<2.5){
+    trackedRoomOffset.set(head.x,0,head.z);
+    trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(head.y+.08,1.0,2.15),14,dt);
+   }
   }
- }else trackedBodyHeight=PLAYER_HEIGHT;
+ }else if(!renderer.xr.isPresenting){
+  trackedRoomOffset.set(0,0,0);
+  trackedBodyHeight=PLAYER_HEIGHT;
+ }
  const input=getMovementInput();
  if(input.length()>1)input.normalize();
  const forward=getViewForward();
@@ -720,7 +731,12 @@ function updatePlayer(dt,time){
  horizontalVelocity.lerp(desired,blend);
  if(input.lengthSq()<.01&&horizontalVelocity.length()<.04)horizontalVelocity.set(0,0,0);
  const dx=horizontalVelocity.x*dt,dz=horizontalVelocity.z*dt;
- moveActor(player.position,dx,dz,PLAYER_RADIUS,trackedBodyHeight,player.position.y);
+ // Movement and collision use the physical headset location, while the player rig
+ // retains its virtual origin so the headset pose is not applied twice.
+ const actorPosition=getActorPosition();
+ moveActor(actorPosition,dx,dz,PLAYER_RADIUS,trackedBodyHeight,player.position.y);
+ player.position.x=actorPosition.x-trackedRoomOffset.x;
+ player.position.z=actorPosition.z-trackedRoomOffset.z;
  const previousFeet=player.position.y;
  verticalVelocity=Math.max(verticalVelocity-GRAVITY*dt,-MAX_FALL);
  player.position.y+=verticalVelocity*dt;
@@ -728,17 +744,18 @@ function updatePlayer(dt,time){
  // Land only when the feet cross an object's top from above, never when brushing its side.
  if(verticalVelocity<=0){
   for(const box of solidBoxes){
-   const overlapsXZ=player.position.x>box.x-box.hx-PLAYER_RADIUS&&player.position.x<box.x+box.hx+PLAYER_RADIUS&&
-                    player.position.z>box.z-box.hz-PLAYER_RADIUS&&player.position.z<box.z+box.hz+PLAYER_RADIUS;
+   const overlapsXZ=actorPosition.x>box.x-box.hx-PLAYER_RADIUS&&actorPosition.x<box.x+box.hx+PLAYER_RADIUS&&
+                    actorPosition.z>box.z-box.hz-PLAYER_RADIUS&&actorPosition.z<box.z+box.hz+PLAYER_RADIUS;
    if(overlapsXZ&&previousFeet>=box.maxY-.025&&player.position.y<=box.maxY){
     player.position.y=box.maxY;verticalVelocity=0;
    }
   }
  }
  avatar.visible=true;
- // Keep the body at the same origin as the VR camera/player rig to preserve first-person view.
- // Keep the visible body directly beneath the tracked headset in the same player-local space.
- avatar.position.set(renderer.xr.isPresenting?camera.position.x:0,0,renderer.xr.isPresenting?camera.position.z:0);
+ // Move the body with the physical headset offset so the player cannot walk out of it.
+ avatar.position.set(trackedRoomOffset.x,0,trackedRoomOffset.z);
+ playerHitbox.position.x=trackedRoomOffset.x;
+ playerHitbox.position.z=trackedRoomOffset.z;
  const bodyRatio=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.62,1.22);
  torso.scale.y=bodyRatio;torso.position.y=.82+(baseTorsoY-.82)*bodyRatio;
  belt.position.y=.82+(bodyRatio-1)*.12;
@@ -787,7 +804,7 @@ function moveMonster(monster,dx,dz,dt){
 }
 function updateMonsters(dt,time){
  for(const m of monsters){
-  const p=player.position,mp=m.root.position;
+  const p=getActorPosition(),mp=m.root.position;
   const dx=p.x-mp.x,dz=p.z-mp.z,dist=Math.hypot(dx,dz);
   const canSee=dist<12&&lineOfSight(mp,p);
   let tx,tz,speed;
@@ -830,14 +847,16 @@ function updateFuses(time){
   if(f.taken)continue;
   f.group.rotation.y=time*.0012;
   f.group.position.y=f.y+Math.sin(time*.002+f.x)*.08;
-  const d=Math.hypot(player.position.x-f.x,player.position.z-f.z);
+  const p=getActorPosition();
+  const d=Math.hypot(p.x-f.x,p.z-f.z);
   if(d<f.radius+PLAYER_RADIUS&&Math.abs(player.position.y-f.y)<1.5){
    f.taken=true;scene.remove(f.group);score++;setScore();toast('Fuse collected: '+score+'/3');
   }
  }
 }
 function updateExit(){
- const nearExit=Math.abs(player.position.x)<2.4&&player.position.z<-21.2;
+ const p=getActorPosition();
+ const nearExit=Math.abs(p.x)<2.4&&p.z<-21.2;
  if(nearExit&&score===3&&!finished){
   finished=true;toast('ESCAPED — facility unlocked!');
   status('You escaped the facility. Press RESET to play again.');
@@ -849,7 +868,7 @@ function updateExit(){
  }
 }
 
-function animate(time){
+function animate(time,xrFrame){
  const dt=Math.min(.035,prevTime?(time-prevTime)/1000:.016);prevTime=time;
  readXRInput();
  // Process the respawn BEFORE enemy updates so a nearby monster cannot keep
@@ -860,7 +879,7 @@ function animate(time){
   status('Respawned at the entrance. Your fuses are safe.');toast('RESPAWNED');
  }
  if(playing&&!finished&&!caughtUntil){
-  updatePlayer(dt,time);
+  updatePlayer(dt,time,xrFrame);
   updateMonsters(dt,time);
   if(!caughtUntil){updateFuses(time);updateExit();}
  }
