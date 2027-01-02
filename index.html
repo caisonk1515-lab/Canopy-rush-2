@@ -192,9 +192,11 @@ const avatar=new THREE.Group();player.add(avatar);
 let calibratedAvatarScale=1;
 function calibrateHeight(){
  if(!renderer.xr.isPresenting){toast('Height automatically calibrates in Quest VR.');return;}
- calibratedAvatarScale=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.58,1.28);
+ standingBodyHeight=THREE.MathUtils.clamp(trackedBodyHeight,1.05,2.2);
+ heightCalibrationComplete=true;
+ calibratedAvatarScale=THREE.MathUtils.clamp(standingBodyHeight/PLAYER_HEIGHT,.58,1.28);
  avatar.scale.set(1,calibratedAvatarScale,1);
- toast('Automatic body height calibrated.');
+ toast('Body height recalibrated.');
 }
 $('calibrateBtn').addEventListener('click',calibrateHeight);
 // Scare face is attached to the headset camera so it fills the view briefly in VR.
@@ -487,7 +489,10 @@ const horizontalVelocity=new THREE.Vector3();
 let verticalVelocity=0;
 const PLAYER_RADIUS=.31,PLAYER_HEIGHT=1.72,GRAVITY=15,MAX_FALL=22;
 const WALK_SPEED=3.3,SPRINT_SPEED=6.8;
-let trackedBodyHeight=PLAYER_HEIGHT; // updated from the live local-floor headset pose
+let trackedBodyHeight=PLAYER_HEIGHT; // live crouch/standing height for collision
+let standingBodyHeight=PLAYER_HEIGHT; // one-time natural standing-height calibration
+let heightCalibrationTime=0,heightCalibrationComplete=false;
+const standingHeightSamples=[];
 const trackedRoomOffset=new THREE.Vector3(); // live headset position within the local-floor reference space
 let sprintHeld=false,touchSprintHeld=false,xrJumpHeld=false;
 let touchStart=null,lookTouch=null,moveInput={x:0,y:0};
@@ -543,12 +548,16 @@ $('vrBtn').addEventListener('click',async()=>{
    optionalFeatures:['bounded-floor','dom-overlay'],
    domOverlay:{root:document.body}
   });
-  // XR local-floor tracks head height. That affects the view only; it never moves the game feet.
+  // Start automatic body-height sampling from a natural, flat-footed standing pose.
+  standingHeightSamples.length=0;heightCalibrationTime=0;heightCalibrationComplete=false;
+  standingBodyHeight=PLAYER_HEIGHT;trackedBodyHeight=PLAYER_HEIGHT;calibratedAvatarScale=1;
+  avatar.scale.set(1,1,1);
   camera.position.set(0,0,0);
   await renderer.xr.setSession(session);
   $('mode').textContent='QUEST VR';
   startGame();
   session.addEventListener('end',()=>{
+   heightCalibrationComplete=false;heightCalibrationTime=0;standingHeightSamples.length=0;
    camera.position.set(0,1.62,0);$('mode').textContent='DESKTOP';
    status('VR ended. Re-enter when ready.');
   });
@@ -708,15 +717,30 @@ function updatePlayer(dt,time,xrFrame){
    const head=viewerPose.transform.position;
    if(Number.isFinite(head.x)&&Number.isFinite(head.y)&&Number.isFinite(head.z)&&head.y>.65&&head.y<2.5){
     trackedRoomOffset.set(head.x,0,head.z);
-    // Floor-relative headset height estimates standing body height. Smooth both
-    // the measured height and avatar scale to avoid jitter when the user moves.
-    const measuredBodyHeight=THREE.MathUtils.clamp(head.y+.10,1.0,2.15);
+    // Floor-relative headset height updates live. During the first 1.5 seconds,
+    // sample a natural standing pose and calibrate the avatar once; crouching later
+    // changes the tracked pose/collision height but does not shrink the person's body.
+    const measuredBodyHeight=THREE.MathUtils.clamp(head.y+.16,1.05,2.2);
     trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,measuredBodyHeight,10,dt);
+    if(!heightCalibrationComplete){
+     standingHeightSamples.push(measuredBodyHeight);
+     heightCalibrationTime+=dt;
+     if(heightCalibrationTime>=1.5&&standingHeightSamples.length>=25){
+      const sorted=standingHeightSamples.slice().sort((a,b)=>a-b);
+      standingBodyHeight=sorted[Math.floor(sorted.length*.5)];
+      heightCalibrationComplete=true;
+      calibratedAvatarScale=THREE.MathUtils.clamp(standingBodyHeight/PLAYER_HEIGHT,.58,1.28);
+      avatar.scale.set(1,calibratedAvatarScale,1);
+      toast('Body height automatically calibrated.');
+     }
+    }
    }
   }
  }else if(!renderer.xr.isPresenting){
   trackedRoomOffset.set(0,0,0);
   trackedBodyHeight=PLAYER_HEIGHT;
+  standingBodyHeight=PLAYER_HEIGHT;
+  heightCalibrationTime=0;heightCalibrationComplete=false;standingHeightSamples.length=0;
   calibratedAvatarScale=1;
  }
  const input=getMovementInput();
@@ -754,7 +778,7 @@ function updatePlayer(dt,time,xrFrame){
  avatar.visible=true;
  // Scale the complete avatar from the feet so short/tall players get matching
  // legs, torso and arms while the headset camera remains untouched.
- const targetAvatarScale=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.58,1.28);
+ const targetAvatarScale=THREE.MathUtils.clamp((heightCalibrationComplete?standingBodyHeight:trackedBodyHeight)/PLAYER_HEIGHT,.58,1.28);
  calibratedAvatarScale=THREE.MathUtils.damp(calibratedAvatarScale,targetAvatarScale,10,dt);
  avatar.scale.set(1,calibratedAvatarScale,1);
  avatar.position.set(trackedRoomOffset.x,0,trackedRoomOffset.z);
