@@ -250,15 +250,28 @@ for(let i=0;i<2;i++){
  const boot=new THREE.Mesh(new RoundedBoxGeometry(.19,.13,.34,6,.035),bootMat);boot.position.set(0,-.83,-.055);pivot.add(boot);
 }
 // Articulated arms with controller-grip tracking in VR.
-const armPivots=[],armParts=[],handMeshes=[];
+const armPivots=[],armParts=[],handMeshes=[],trackedArmRoots=[];
 const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];
-// Keep tracked controller poses in the same XR/player coordinate space as the headset.
+// Controllers stay in the XR/player rig. The visible VR arms are separate scene
+// objects, so the avatar's torso transform can never pull them back toward its shoulders.
 controllers.forEach(controller=>player.add(controller));
 for(let i=0;i<2;i++){
  const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.072,.30,5,10),playerMat);
  const forearm=new THREE.Mesh(new THREE.CapsuleGeometry(.061,.28,5,10),playerMat);
  const hand=new THREE.Mesh(new THREE.SphereGeometry(.085,14,12),skinMat);
+ // Desktop-only articulated arms remain on the avatar.
  avatar.add(upper,forearm,hand);armPivots.push(upper);armParts.push({upper,forearm});handMeshes.push(hand);
+
+ // Independent floating VR arm: its root is positioned/oriented directly from
+ // the controller's world transform every frame. It has no shoulder anchor or reach clamp.
+ const trackedArm=new THREE.Group();scene.add(trackedArm);trackedArm.visible=false;
+ const vrUpper=new THREE.Mesh(new THREE.CapsuleGeometry(.072,.30,5,10),playerMat);
+ vrUpper.rotation.x=Math.PI/2;vrUpper.position.z=.46;
+ const vrForearm=new THREE.Mesh(new THREE.CapsuleGeometry(.061,.28,5,10),playerMat);
+ vrForearm.rotation.x=Math.PI/2;vrForearm.position.z=.18;
+ const vrHand=new THREE.Mesh(new THREE.SphereGeometry(.085,14,12),skinMat);
+ trackedArm.add(vrUpper,vrForearm,vrHand);
+ trackedArmRoots.push(trackedArm);
 }
 const armUp=new THREE.Vector3(0,1,0);
 function placeLimb(mesh,a,b){
@@ -792,29 +805,17 @@ function updatePlayer(dt,time,xrFrame){
  legPivots[0].rotation.x=swing;legPivots[1].rotation.x=-swing;
  armPivots[0].rotation.x=-swing*.55;armPivots[1].rotation.x=swing*.55;
  if(renderer.xr.isPresenting){
+  // Copy the controller's full world pose directly. The floating arm roots live
+  // in the scene, not under the avatar, so reaching is never limited by torso distance.
   for(let i=0;i<2;i++){
-   // Floating VR arms: wrist follows the controller, while both arm sections
-   // keep fixed lengths and extend backward from that controller. No shoulder
-   // anchor or maximum-reach clamp, so the arms never pull or stretch from torso.
-   const handWorld=new THREE.Vector3();
-   const handWorldQ=new THREE.Quaternion();
+   const trackedArm=trackedArmRoots[i];
    controllers[i].updateMatrixWorld(true);
-   controllers[i].getWorldPosition(handWorld);
-   controllers[i].getWorldQuaternion(handWorldQ);
-   const hand=avatar.worldToLocal(handWorld);
-   const avatarWorldQ=avatar.getWorldQuaternion(new THREE.Quaternion());
-   const handQ=avatarWorldQ.invert().multiply(handWorldQ);
-   const armDirection=new THREE.Vector3(0,0,1).applyQuaternion(handQ).normalize();
-   const wrist=hand.clone();
-   const forearmStart=wrist.clone().addScaledVector(armDirection,.07);
-   const forearmEnd=wrist.clone().addScaledVector(armDirection,.31);
-   const upperStart=wrist.clone().addScaledVector(armDirection,.29);
-   const upperEnd=wrist.clone().addScaledVector(armDirection,.55);
-   placeLimb(armParts[i].forearm,forearmStart,forearmEnd);
-   placeLimb(armParts[i].upper,upperStart,upperEnd);
-   handMeshes[i].position.copy(wrist);
+   controllers[i].getWorldPosition(trackedArm.position);
+   controllers[i].getWorldQuaternion(trackedArm.quaternion);
+   trackedArm.visible=true;
   }
  }else{
+  for(const trackedArm of trackedArmRoots)trackedArm.visible=false;
   for(let i=0;i<2;i++){
    const shoulder=new THREE.Vector3(i===0?-.31:.31,PLAYER_HEIGHT*.80,0);
    const elbow=new THREE.Vector3(i===0?-.42:.42,1.08+Math.sin(time*.012+i*Math.PI)*.06,.02);
