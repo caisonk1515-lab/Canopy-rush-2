@@ -363,7 +363,10 @@ for(let i=0;i<2;i++){
  const heldTool=new THREE.Group();heldTool.name='held-equipment';heldTool.visible=false;trackedArm.add(heldTool);
  const toolBody=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.42,9),new THREE.MeshStandardMaterial({color:0x7b929c,metalness:.72,roughness:.3}));toolBody.rotation.x=Math.PI/2;toolBody.position.z=-.27;heldTool.add(toolBody);
  const toolGrip=new THREE.Mesh(new THREE.CylinderGeometry(.052,.052,.14,9),new THREE.MeshStandardMaterial({color:0x263a43,roughness:.7}));toolGrip.rotation.x=Math.PI/2;toolGrip.position.z=-.04;heldTool.add(toolGrip);
- trackedArm.userData.heldTool=heldTool;
+ const gauntlet=new THREE.Mesh(new THREE.BoxGeometry(.19,.13,.22),new THREE.MeshStandardMaterial({color:0x3e9eb8,metalness:.55,roughness:.35}));gauntlet.position.set(0,-.025,-.12);gauntlet.visible=false;heldTool.add(gauntlet);
+ const handHitDebug=new THREE.Mesh(new THREE.SphereGeometry(.115,12,8),new THREE.MeshBasicMaterial({color:0x58e8ff,wireframe:true,transparent:true,opacity:.65}));trackedArm.add(handHitDebug);handHitDebug.visible=false;
+ const toolHitDebug=new THREE.Mesh(new THREE.SphereGeometry(.105,12,8),new THREE.MeshBasicMaterial({color:0xffd45e,wireframe:true,transparent:true,opacity:.7}));toolHitDebug.position.set(0,0,-.51);trackedArm.add(toolHitDebug);toolHitDebug.visible=false;
+ trackedArm.userData.heldTool=heldTool;trackedArm.userData.gauntlet=gauntlet;trackedArm.userData.handHitDebug=handHitDebug;trackedArm.userData.toolHitDebug=toolHitDebug;
 }
 const armUp=new THREE.Vector3(0,1,0);
 function placeLimb(mesh,a,b){
@@ -816,6 +819,7 @@ $('debugBtn').addEventListener('click',()=>{
  monsterDebug.visible=hitboxDebug.visible;
  playerHitbox.visible=hitboxDebug.visible;
  for(const m of monsters)m.debug.visible=hitboxDebug.visible;
+ for(const root of trackedArmRoots){root.userData.handHitDebug.visible=hitboxDebug.visible;root.userData.toolHitDebug.visible=hitboxDebug.visible;}
  $('debugBtn').textContent='HITBOXES: '+(hitboxDebug.visible?'ON':'OFF');
 });
 function startGame(){
@@ -1176,7 +1180,7 @@ function resolveSphereFromBoxes(point,radius){
 }
 function resolveSphereFromMonsters(point,radius){let touched=null;for(let pass=0;pass<3;pass++)for(const m of monsters){if(!m.alive)continue;const zones=[[0,1.03,0,.43],[0,1.72,-.08,.34],[0,1.23,.02,.39]];for(const [x,y,z,r] of zones){_normal.set(point.x-m.root.position.x-x,point.y-y,point.z-m.root.position.z-z);const min=radius+r,d=_normal.length();if(d<min){if(d<1e-5)_normal.set(0,0,1);else _normal.multiplyScalar(1/d);point.addScaledVector(_normal,min-d+.003);touched=m;}}}return touched;}
 function getContactPoint(hand){const root=trackedArmRoots[hand];if(equippedTool==='STUN BATON'&&root.userData.heldTool.visible)return root.position.clone().add(new THREE.Vector3(0,0,-.51).applyQuaternion(root.quaternion));return root.position.clone();}
-function resolveTrackedHand(hand){const root=trackedArmRoots[hand],tool=root.userData.heldTool;tool.visible=equippedTool!=='BARE HANDS';const handPoint=root.position.clone();resolveSphereFromBoxes(handPoint,handContactRadius);resolveSphereFromMonsters(handPoint,handContactRadius);root.position.copy(handPoint);if(equippedTool==='STUN BATON'){const tip=getContactPoint(hand),before=tip.clone();resolveSphereFromBoxes(tip,toolContactRadius);resolveSphereFromMonsters(tip,toolContactRadius);root.position.add(tip.sub(before));}}
+function resolveTrackedHand(hand){const root=trackedArmRoots[hand],tool=root.userData.heldTool;tool.visible=equippedTool!=='BARE HANDS';root.userData.gauntlet.visible=equippedTool==='PULSE GAUNTLET';for(const key of ['handHitDebug','toolHitDebug'])root.userData[key].visible=hitboxDebug.visible;const handPoint=root.position.clone();resolveSphereFromBoxes(handPoint,handContactRadius);resolveSphereFromMonsters(handPoint,handContactRadius);root.position.copy(handPoint);if(equippedTool==='STUN BATON'){const tip=getContactPoint(hand),before=tip.clone();resolveSphereFromBoxes(tip,toolContactRadius);resolveSphereFromMonsters(tip,toolContactRadius);root.position.add(tip.sub(before));}}
 
 function updateEquipment(){const p=getActorPosition();for(const cache of equipmentCaches){if(cache.taken)continue;cache.item.rotation.y+=.025;cache.item.position.y=1.35+Math.sin(performance.now()*.003+cache.x)*.08;if(Math.hypot(p.x-cache.x,p.z-cache.z)<1.65){cache.taken=true;cache.cabinet.visible=false;equippedTool=cache.type;toast('FOUND IN DRAWER: '+equippedTool);status(equippedTool+' equipped. Swing near a monster.');}}}
 const damageFlashMaterial=new THREE.MeshBasicMaterial({color:0xff2424});
