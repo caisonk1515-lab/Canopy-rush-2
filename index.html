@@ -451,7 +451,7 @@ doorFrame(-6,0,'x');doorFrame(6,0,'x');doorFrame(0,24,'z');doorFrame(0,-24,'z');
   const cabinet=new THREE.Group();cabinet.position.set(x,0,z);scene.add(cabinet);
   const body=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.05,.8),lockerMat);body.position.y=.53;cabinet.add(body);
   const drawer=new THREE.Mesh(new THREE.BoxGeometry(1.32,.32,.08),trimMat);drawer.position.set(0,.72,-.43);cabinet.add(drawer);
-  const handle=new THREE.Mesh(new THREE.BoxGeometry(.32,.045,.07),boltMat);handle.position.set(0,.72,-.49);cabinet.add(handle);
+  const handle=new THREE.Mesh(new THREE.BoxGeometry(.32,.045,.07),trimMat);handle.position.set(0,.72,-.49);cabinet.add(handle);
   const item=new THREE.Mesh(new THREE.OctahedronGeometry(.24,0),new THREE.MeshBasicMaterial({color:type==='PULSE GAUNTLET'?0x76dcff:0xbaff86}));item.position.set(0,1.35,0);cabinet.add(item);
   equipmentCaches.push({cabinet,item,type,x,z,taken:false});
  }
@@ -751,6 +751,7 @@ for(let n=0;n<8;n++){
  const sign=n%2===0?-1:1,sector=Math.floor(n/2),z=sign*(34+sector*30),x=(n%3-1)*11;
  patrols.push([[x,z],[x+3,z+5],[x,z+10],[x-3,z+5]]);makeMonster(3+n,x,z);
 }
+$('threats').textContent=String(monsters.length);
 
 
 // Player body collision capsule and visible body. Hitbox toggle shows collider outlines.
