@@ -74,7 +74,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v56</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v57</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
@@ -95,8 +95,12 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v56</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v57</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v57</span><span class="update-label">graphics</span></div>
+    <p>Added illuminated facility signs, security and generator displays, generator vents and exhaust hardware, floor service grates, and ceiling cable trays. Built with lightweight meshes and procedural display textures for Quest performance.</p>
+   </article>
    <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v56</span><span class="update-label">latest</span></div>
     <p>Added independent VR arms. Each floating arm follows its Quest controller's tracked position and rotation without a shoulder anchor or reach-distance clamp.</p>
@@ -468,6 +472,107 @@ for(const side of [-1,1]){
  for(let z=-18;z<=18;z+=9){
   const box=new THREE.Mesh(new RoundedBoxGeometry(.32,.42,.18,4,.035),lockerMat);box.position.set(side*17.48,2.92,z);box.castShadow=true;scene.add(box);
   const led=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:z%2?0xff493d:0x8effb0}));led.position.set(side*17.37,3.0,z-.03);scene.add(led);
+ }
+}
+
+
+// v57 visual pass: interactive-looking industrial signage, control screens and floor hardware.
+// These are decorative set pieces and deliberately do not add collision blockers.
+function makeDisplayTexture(title,subtitle,accent='#b8f1d1',mode='screen'){
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
+ const ctx=canvas.getContext('2d');
+ ctx.fillStyle=mode==='screen'?'#07151a':'#172329';ctx.fillRect(0,0,512,256);
+ ctx.strokeStyle=accent;ctx.lineWidth=8;ctx.strokeRect(12,12,488,232);
+ ctx.fillStyle=accent;ctx.fillRect(20,20,472,42);
+ ctx.fillStyle='#07151a';ctx.font='900 25px Arial';ctx.fillText(title.toUpperCase(),34,50);
+ ctx.fillStyle='#d9e8e2';ctx.font='600 17px Arial';ctx.fillText(subtitle.toUpperCase(),32,91);
+ if(mode==='screen'){
+  ctx.fillStyle='rgba(184,241,209,.14)';
+  for(let i=0;i<5;i++)ctx.fillRect(32,112+i*23,440,1);
+  ctx.strokeStyle=accent;ctx.lineWidth=4;ctx.beginPath();
+  const heights=[18,32,23,55,41,68,48,76,58,82,66,94,72,108,86];
+  heights.forEach((h,i)=>{const x=42+i*29;if(i===0)ctx.moveTo(x,230-h);else ctx.lineTo(x,230-h);});
+  ctx.stroke();
+  ctx.fillStyle='#8effb0';ctx.beginPath();ctx.arc(444,91,7,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#90aaa2';ctx.font='14px monospace';ctx.fillText('SYS: ONLINE  /  03:17',32,238);
+ }else{
+  ctx.fillStyle='#e8f0e9';ctx.font='900 44px Arial';ctx.fillText(title,34,156);
+  ctx.fillStyle=accent;ctx.font='700 19px Arial';ctx.fillText(subtitle,36,198);
+  for(let i=0;i<8;i++){ctx.fillStyle=i%2?'#d49b36':'#11191d';ctx.fillRect(344+i*18,211,12,22);}
+ }
+ const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;return tex;
+}
+function addWallSign(x,y,z,rotationY,title,subtitle,accent='#d8ff80'){
+ const root=new THREE.Group();root.position.set(x,y,z);root.rotation.y=rotationY;
+ const frame=new THREE.Mesh(new RoundedBoxGeometry(1.55,.76,.12,5,.035),lockerMat);
+ frame.castShadow=true;root.add(frame);
+ const face=new THREE.Mesh(new THREE.PlaneGeometry(1.39,.58),new THREE.MeshBasicMaterial({map:makeDisplayTexture(title,subtitle,accent,'sign'),toneMapped:false}));
+ face.position.z=.066;root.add(face);
+ const screwMat=new THREE.MeshStandardMaterial({color:0xaab6b4,metalness:.8,roughness:.3});
+ for(const sx of [-.68,.68])for(const sy of [-.27,.27]){
+  const screw=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,.012,8),screwMat);
+  screw.rotation.x=Math.PI/2;screw.position.set(sx,sy,.069);root.add(screw);
+ }
+ scene.add(root);return root;
+}
+addWallSign(-5.79,2.82,-13,Math.PI/2,'SECURITY','CAMERAS ACTIVE','#ff6655');
+addWallSign(5.79,2.82,13,-Math.PI/2,'GENERATOR','POWER SYSTEMS','#d8ff80');
+
+// High-contrast control screens make the workbench and generator read as machinery,
+// rather than plain textured boxes.
+function addControlScreen(x,y,z,rotationY,title,subtitle,accent='#b8f1d1'){
+ const root=new THREE.Group();root.position.set(x,y,z);root.rotation.y=rotationY;
+ const bezel=new THREE.Mesh(new RoundedBoxGeometry(.92,.62,.12,5,.04),darkWall);bezel.castShadow=true;root.add(bezel);
+ const screen=new THREE.Mesh(new THREE.PlaneGeometry(.77,.46),new THREE.MeshBasicMaterial({map:makeDisplayTexture(title,subtitle,accent,'screen'),toneMapped:false}));
+ screen.position.z=.064;root.add(screen);
+ for(const px of [-.31,-.16,0,.16,.31]){
+  const led=new THREE.Mesh(new THREE.SphereGeometry(.025,8,6),new THREE.MeshBasicMaterial({color:px===0?0xff6655:0x8effb0}));
+  led.position.set(px,-.27,.068);root.add(led);
+ }
+ scene.add(root);return root;
+}
+addControlScreen(10,1.38,6.17,Math.PI,'GEN-04','OUTPUT 98%','#8effb0');
+addControlScreen(-10,1.45,5.43,Math.PI,'SECURITY','CAM FEED 03','#ffb85c');
+
+// Add ventilation louvers, exhaust stacks, bolts and a cable run to the generator.
+const ventDark=mat(0x111b20,.72,.35),boltMat=new THREE.MeshStandardMaterial({color:0xb5c1be,metalness:.82,roughness:.27});
+for(let n=0;n<7;n++){
+ const slat=new THREE.Mesh(new BoxGeometry(.48,.035,.035),ventDark);
+ slat.position.set(9.48,.55+n*.105,6.16);scene.add(slat);
+}
+for(const x of [9.48,10.52]){
+ const stack=new THREE.Mesh(new THREE.CylinderGeometry(.065,.075,.34,10),pipeMat);
+ stack.position.set(x,1.88,7.16);stack.castShadow=true;scene.add(stack);
+ const cap=new THREE.Mesh(new THREE.CylinderGeometry(.105,.105,.045,10),trimMat);
+ cap.position.set(x,2.07,7.16);scene.add(cap);
+}
+for(const x of [9.36,10.64])for(const y of [.25,1.5]){
+ const bolt=new THREE.Mesh(new THREE.CylinderGeometry(.035,.035,.018,8),boltMat);
+ bolt.rotation.x=Math.PI/2;bolt.position.set(x,y,6.20);scene.add(bolt);
+}
+addPipe([[10.75,1.18,7.35],[11.05,1.18,7.55],[11.2,.72,7.8],[11.2,.25,8.2]],.035);
+
+// Recessed service grates add a second material and stronger scale cues to the floor.
+const grateBaseMat=mat(0x111a20,.9,.3),grateRailMat=mat(0x76878a,.48,.72);
+function addFloorGrate(x,z,w=1.65,d=.82){
+ const base=new THREE.Mesh(new BoxGeometry(w,.045,d),grateBaseMat);base.position.set(x,.012,z);scene.add(base);
+ const count=9;
+ for(let i=0;i<count;i++){
+  const rail=new THREE.Mesh(new BoxGeometry(.035,.032,d-.12),grateRailMat);
+  rail.position.set(x-w*.42+i*(w*.84/(count-1)),.047,z);rail.castShadow=true;scene.add(rail);
+ }
+ for(const side of [-1,1]){
+  const rail=new THREE.Mesh(new BoxGeometry(w,.035,.045),trimMat);
+  rail.position.set(x,.047,z+side*(d-.12)/2);scene.add(rail);
+ }
+}
+addFloorGrate(-2.9,9.2);addFloorGrate(3.1,-10.8);addFloorGrate(0,-2.0,1.1,.62);
+
+// Extra ceiling cable trays and brackets add depth above the corridor.
+for(const z of [-18,-6,6,18]){
+ const tray=new THREE.Mesh(new BoxGeometry(26,.095,.22),darkWall);tray.position.set(0,3.88,z);tray.castShadow=true;scene.add(tray);
+ for(const x of [-12,-6,0,6,12]){
+  const bracket=new THREE.Mesh(new BoxGeometry(.09,.28,.28),trimMat);bracket.position.set(x,3.72,z);scene.add(bracket);
  }
 }
 
