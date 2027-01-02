@@ -74,8 +74,9 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v58</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v59</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
+   <button class="pill pill-btn" id="graphicsBtn" type="button" title="Switch between realistic and blocky graphics">GRAPHICS: REALISTIC</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
    <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
@@ -95,8 +96,12 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v58</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v59</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v59</span><span class="update-label">graphics</span></div>
+    <p>Upgraded the facility look with brighter industrial light lenses, floating dust, richer surface shading, and additional atmospheric detail. Added a saved graphics setting to switch back to blocky mode.</p>
+   </article>
    <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v58</span><span class="update-label">hotfix</span></div>
     <p>Fixed a startup crash in the v57 graphics update by correcting the Three.js geometry constructor references.</p>
@@ -150,7 +155,8 @@ scene.background = new THREE.Color(0x101820);
 scene.fog = new THREE.Fog(0x101820,19,49);
 const camera = new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.05,100);
 const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+const realisticPixelRatio=Math.min(devicePixelRatio,matchMedia('(pointer:coarse)').matches?1.2:1.5);
+renderer.setPixelRatio(realisticPixelRatio);
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -214,7 +220,7 @@ function makeSurfaceTexture(base,accent,kind='concrete'){
  }
  const tex=new THREE.CanvasTexture(canvas);
  tex.colorSpace=THREE.SRGBColorSpace;tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
- tex.anisotropy=renderer.capabilities.getMaxAnisotropy();
+ tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
  return tex;
 }
 function applyTexture(material,texture,rx=2,ry=2,bump=.035){
@@ -432,9 +438,15 @@ for(let z=-18;z<=18;z+=6){
 
 // Ceiling lights and red alert beacons.
 const ceiling=new THREE.Mesh(new THREE.PlaneGeometry(36,48),darkWall);ceiling.rotation.x=Math.PI/2;ceiling.position.y=4.25;scene.add(ceiling);
+const fixtureLensMat=new THREE.MeshStandardMaterial({color:0xe7f5f4,emissive:0x9dcbd4,emissiveIntensity:2.0,roughness:.24,metalness:.04,side:THREE.DoubleSide});
+const fixtureCoreMat=new THREE.MeshBasicMaterial({color:0xc7f4f2,transparent:true,opacity:.36,side:THREE.DoubleSide,depthWrite:false});
 for(let x of [-12,-3,6,14]){
  for(let z of [-17,-5,7,18]){
-  const lamp=addBox('ceiling lamp',x,4.02,z,1.8,.08,.55,trimMat,false);
+  addBox('ceiling lamp',x,4.02,z,1.8,.08,.55,trimMat,false);
+  const lens=new THREE.Mesh(new THREE.PlaneGeometry(1.52,.31),fixtureLensMat);
+  lens.rotation.x=-Math.PI/2;lens.position.set(x,3.972,z);scene.add(lens);
+  const core=new THREE.Mesh(new THREE.PlaneGeometry(1.25,.12),fixtureCoreMat);
+  core.rotation.x=-Math.PI/2;core.position.set(x,3.968,z);scene.add(core);
   const light=new THREE.PointLight(0xbad5dd,1.7,10);light.position.set(x,3.75,z);scene.add(light);
  }
 }
@@ -479,6 +491,17 @@ for(const side of [-1,1]){
  }
 }
 
+// A restrained dust layer catches facility lighting without heavy post-processing.
+const dustPositions=new Float32Array(220*3);
+for(let i=0;i<220;i++){
+ dustPositions[i*3]=-16+Math.random()*32;
+ dustPositions[i*3+1]=.35+Math.random()*3.45;
+ dustPositions[i*3+2]=-22+Math.random()*44;
+}
+const dustGeometry=new THREE.BufferGeometry();
+dustGeometry.setAttribute('position',new THREE.BufferAttribute(dustPositions,3));
+const dustMaterial=new THREE.PointsMaterial({color:0xb8ccc5,size:.018,transparent:true,opacity:.28,depthWrite:false,sizeAttenuation:true});
+const dust=new THREE.Points(dustGeometry,dustMaterial);scene.add(dust);
 
 // v57 visual pass: interactive-looking industrial signage, control screens and floor hardware.
 // These are decorative set pieces and deliberately do not add collision blockers.
@@ -652,6 +675,58 @@ makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
 // Player body collision capsule and visible body. Hitbox toggle shows collider outlines.
 const playerHitbox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.31,.31,1.72,12)),new THREE.LineBasicMaterial({color:0x85f5ce}));
 playerHitbox.position.y=.86;player.add(playerHitbox);playerHitbox.visible=false;
+
+// Graphics mode is saved locally. Blocky mode squares off beveled props, removes
+// high-detail surface maps, and lowers render resolution for a deliberately retro look.
+let graphicsMode='realistic';
+try{graphicsMode=localStorage.getItem('facilityRunGraphics')==='blocky'?'blocky':'realistic';}catch(e){}
+const graphicsButton=$('graphicsBtn');
+function setGraphicsMode(mode,notify=true){
+ graphicsMode=mode==='blocky'?'blocky':'realistic';
+ scene.traverse(object=>{
+  if(!object.isMesh)return;
+  if(graphicsMode==='blocky'){
+   if(!object.userData.__realisticGeometry)object.userData.__realisticGeometry=object.geometry;
+   const original=object.userData.__realisticGeometry;
+   if(original?.type==='RoundedBoxGeometry'){
+    if(!object.userData.__blockyGeometry){
+     original.computeBoundingBox();
+     const size=new THREE.Vector3();original.boundingBox.getSize(size);
+     object.userData.__blockyGeometry=new THREE.BoxGeometry(size.x,size.y,size.z);
+    }
+    object.geometry=object.userData.__blockyGeometry;
+   }
+  }else if(object.userData.__realisticGeometry){
+   object.geometry=object.userData.__realisticGeometry;
+  }
+  const materials=Array.isArray(object.material)?object.material:[object.material];
+  for(const material of materials){
+   if(!material)continue;
+   if(material.bumpMap&&!material.userData.__realisticMaps)material.userData.__realisticMaps={map:material.map,bumpMap:material.bumpMap,bumpScale:material.bumpScale,roughness:material.roughness,metalness:material.metalness};
+   const saved=material.userData.__realisticMaps;
+   if(saved){
+    material.map=graphicsMode==='blocky'?null:saved.map;
+    material.bumpMap=graphicsMode==='blocky'?null:saved.bumpMap;
+    material.bumpScale=graphicsMode==='blocky'?0:saved.bumpScale;
+    material.roughness=graphicsMode==='blocky'?1:saved.roughness;
+    material.metalness=graphicsMode==='blocky'?0:saved.metalness;
+    material.needsUpdate=true;
+   }
+  }
+ });
+ renderer.shadowMap.enabled=graphicsMode==='realistic';
+ mainLight.castShadow=graphicsMode==='realistic';
+ dust.visible=graphicsMode==='realistic';
+ renderer.toneMapping=graphicsMode==='realistic'?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
+ renderer.toneMappingExposure=graphicsMode==='realistic'?1.08:1;
+ renderer.setPixelRatio(graphicsMode==='blocky'?Math.min(devicePixelRatio,.72):realisticPixelRatio);
+ graphicsButton.textContent='GRAPHICS: '+(graphicsMode==='blocky'?'BLOCKY':'REALISTIC');
+ graphicsButton.setAttribute('aria-pressed',String(graphicsMode==='blocky'));
+ try{localStorage.setItem('facilityRunGraphics',graphicsMode);}catch(e){}
+ if(notify)toast(graphicsMode==='blocky'?'Blocky graphics enabled.':'Realistic graphics enabled.');
+}
+graphicsButton.addEventListener('click',()=>setGraphicsMode(graphicsMode==='realistic'?'blocky':'realistic'));
+setGraphicsMode(graphicsMode,false);
 
 let playing=false,finished=false,caughtUntil=0,invulnerableUntil=0,desktopYaw=0,desktopPitch=0,pointerLocked=false,prevTime=0,score=0;
 const keys={};
@@ -1065,6 +1140,7 @@ function updateExit(){
 
 function animate(time,xrFrame){
  const dt=Math.min(.035,prevTime?(time-prevTime)/1000:.016);prevTime=time;
+ if(graphicsMode==='realistic')dust.rotation.y=Math.sin(time*.00012)*.012;
  readXRInput();
  // Process the respawn BEFORE enemy updates so a nearby monster cannot keep
  // extending the caught timer and prevent the player from returning to spawn.
@@ -1091,7 +1167,7 @@ function animate(time,xrFrame){
 renderer.setAnimationLoop(animate);
 window.addEventListener('resize',()=>{
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
- renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(graphicsMode==='blocky'?Math.min(devicePixelRatio,.72):realisticPixelRatio);
 });
 if(!navigator.xr)status('Open this HTTPS page in Meta Quest Browser for VR. Desktop preview is ready.');
 
