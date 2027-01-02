@@ -75,7 +75,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v69</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v70</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
@@ -96,8 +96,9 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v69</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v70</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
+   <article class="update-entry"><div class="update-entry-head"><span class="update-version">v70</span><span class="update-label">rendering + item labels</span></div><p>View distance now skips drawing distant static objects, not just fogging them. Pickups now show their names.</p></article>
    <article class="update-entry"><div class="update-entry-head"><span class="update-version">v69</span><span class="update-label">settings fix</span></div><p>Fixed the view-distance dropdown so it can be opened and changed without starting the game.</p></article><article class="update-entry"><div class="update-entry-head"><span class="update-version">v67</span><span class="update-label">expansion</span></div><p>Added a much larger research complex, extra roaming creatures, equipment caches in drawers, and adjustable view distance.</p></article>
    <article class="update-entry">
 <article class="update-entry">
@@ -172,7 +173,18 @@ scene.background = new THREE.Color(0x101820);
 scene.fog = new THREE.Fog(0x101820,19,49);
 const camera = new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.05,42);
 const renderDistanceSelect=document.getElementById('renderDistance');
-function setRenderDistance(value){const far=Number(value)||42;camera.far=far;camera.updateProjectionMatrix();scene.fog=new THREE.Fog(0x101820,far*.62,far);}
+let activeRenderDistance=42;
+function setRenderDistance(value){const far=Number(value)||42;activeRenderDistance=far;camera.far=far;camera.updateProjectionMatrix();scene.fog=new THREE.Fog(0x101820,far*.62,far);}
+function makeItemLabel(label){
+ const canvas=document.createElement('canvas');canvas.width=512;canvas.height=128;
+ const ctx=canvas.getContext('2d');ctx.fillStyle='rgba(3,12,17,.86)';
+ ctx.beginPath();ctx.roundRect(8,8,496,112,22);ctx.fill();
+ ctx.strokeStyle='rgba(216,255,128,.8)';ctx.lineWidth=5;ctx.stroke();
+ ctx.fillStyle='#effff6';ctx.font='900 42px Arial';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,256,65);
+ const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+ const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:texture,transparent:true,depthWrite:false}));
+ sprite.scale.set(1.55,.39,1);return sprite;
+}
 renderDistanceSelect.addEventListener('change',()=>{setRenderDistance(renderDistanceSelect.value);toast('Render distance: '+renderDistanceSelect.options[renderDistanceSelect.selectedIndex].text);});
 setRenderDistance(renderDistanceSelect.value);
 // Quest 2 benefits more from a steady frame rate than expensive desktop-quality AA.
@@ -457,11 +469,11 @@ doorFrame(-6,0,'x');doorFrame(6,0,'x');doorFrame(0,24,'z');doorFrame(0,-24,'z');
  // Drawer caches contain fictional, non-lethal tools with arcade-style effects.
  const equipmentCaches=[];
  function addEquipmentCache(x,z,type){
-  const cabinet=new THREE.Group();cabinet.position.set(x,0,z);scene.add(cabinet);
+  const cabinet=new THREE.Group();cabinet.userData.skipDistanceCull=true;cabinet.position.set(x,0,z);scene.add(cabinet);
   const body=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.05,.8),lockerMat);body.position.y=.53;cabinet.add(body);
   const drawer=new THREE.Mesh(new THREE.BoxGeometry(1.32,.32,.08),trimMat);drawer.position.set(0,.72,-.43);cabinet.add(drawer);
   const handle=new THREE.Mesh(new THREE.BoxGeometry(.32,.045,.07),trimMat);handle.position.set(0,.72,-.49);cabinet.add(handle);
-  const item=new THREE.Mesh(new THREE.OctahedronGeometry(.24,0),new THREE.MeshBasicMaterial({color:type==='PULSE GAUNTLET'?0x76dcff:0xbaff86}));item.position.set(0,1.35,0);cabinet.add(item);
+  const item=new THREE.Mesh(new THREE.OctahedronGeometry(.24,0),new THREE.MeshBasicMaterial({color:type==='PULSE GAUNTLET'?0x76dcff:0xbaff86}));item.position.set(0,1.35,0);cabinet.add(item);const itemLabel=makeItemLabel(type);itemLabel.position.set(0,1.88,0);cabinet.add(itemLabel);
   equipmentCaches.push({cabinet,item,type,x,z,taken:false});
  }
  addEquipmentCache(-12,-62,'STUN BATON');addEquipmentCache(12,-110,'PULSE GAUNTLET');addEquipmentCache(-12,62,'STUN BATON');addEquipmentCache(12,110,'PULSE GAUNTLET');
@@ -691,11 +703,11 @@ exitLamp.position.set(0,3.45,-47.45);scene.add(exitLamp);
 // Fuses use a sphere/capsule-sized pickup radius, independent of render glow.
 const fuses=[];
 for(const [x,y,z] of [[-13,.8,5],[12,.8,-3],[0,.8,-17]]){
- const g=new THREE.Group();g.position.set(x,y,z);
+ const g=new THREE.Group();g.userData.skipDistanceCull=true;g.position.set(x,y,z);
  const body=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.46,10),fuseMat);body.rotation.z=Math.PI/2;g.add(body);
  const capA=new THREE.Mesh(new THREE.SphereGeometry(.13,10,8),warningMat);capA.position.x=-.23;g.add(capA);
  const capB=capA.clone();capB.position.x=.23;g.add(capB);
- const glow=new THREE.PointLight(0xc9ff80,.8,3);g.add(glow);scene.add(g);
+ const glow=new THREE.PointLight(0xc9ff80,.8,3);g.add(glow);const fuseLabel=makeItemLabel('POWER FUSE');fuseLabel.position.set(0,.62,0);g.add(fuseLabel);scene.add(g);
  fuses.push({group:g,x,y,z,radius:.58,taken:false});
 }
 
@@ -709,7 +721,7 @@ const patrols=[
  [[0,-18],[3,-12],[0,-7],[-2,0],[2,8],[0,16]]
 ];
 function makeMonster(index,x,z){
- const root=new THREE.Group();scene.add(root);root.position.set(x,0,z);
+ const root=new THREE.Group();root.userData.skipDistanceCull=true;scene.add(root);root.position.set(x,0,z);
  const shell=new THREE.Mesh(new THREE.CapsuleGeometry(.37,.72,10,18),monsterMat);shell.position.y=1.05;root.add(shell);
  shell.scale.set(1.05,1.0,.86);
  const chest=new THREE.Mesh(new THREE.SphereGeometry(.38,20,16),monsterDark);chest.scale.set(1,.82,.82);chest.position.set(0,1.22,.02);root.add(chest);
@@ -1244,6 +1256,34 @@ function updateExit(){
  }
 }
 
+let distanceCullTargets=[];
+let lastDistanceCullUpdate=0;
+function buildDistanceCullList(){
+ distanceCullTargets=[];
+ scene.traverse(object=>{
+  if(!object.isMesh||!object.visible)return;
+  let parent=object,skip=false;
+  while(parent){if(parent.userData?.skipDistanceCull){skip=true;break;}parent=parent.parent;}
+  if(skip)return;
+  if(!object.geometry.boundingSphere)object.geometry.computeBoundingSphere();
+  distanceCullTargets.push(object);
+ });
+}
+const _cullWorldPos=new THREE.Vector3(),_cullScale=new THREE.Vector3();
+function updateDistanceCulling(time,force=false){
+ if(!force&&time-lastDistanceCullUpdate<250)return;
+ lastDistanceCullUpdate=time;
+ const actor=getActorPosition(),limit=activeRenderDistance;
+ for(const object of distanceCullTargets){
+  object.getWorldPosition(_cullWorldPos);
+  const sphere=object.geometry.boundingSphere;
+  object.getWorldScale(_cullScale);
+  const radius=sphere?sphere.radius*Math.max(_cullScale.x,_cullScale.y,_cullScale.z):0;
+  const distance=Math.max(0,Math.hypot(_cullWorldPos.x-actor.x,_cullWorldPos.z-actor.z)-radius);
+  if(distance>limit){if(object.visible){object.visible=false;object.userData.distanceCulled=true;}}
+  else if(object.userData.distanceCulled){object.visible=true;object.userData.distanceCulled=false;}
+ }
+}
 function animate(time,xrFrame){
  const dt=Math.min(.035,prevTime?(time-prevTime)/1000:.016);prevTime=time;
  dust.rotation.y=Math.sin(time*.00012)*.012;
@@ -1262,6 +1302,7 @@ function animate(time,xrFrame){
   updateMonsters(dt,time);
   if(!caughtUntil){updateFuses(time);updateExit();}
  }
+ updateDistanceCulling(time);
  updateScare(time);
  if(renderer.xr.isPresenting){
   // The real headset pose controls the camera only; virtual player feet are separate game coordinates.
@@ -1272,8 +1313,9 @@ function animate(time,xrFrame){
  }
  renderer.render(scene,camera);
 }
-// v65: enable Three.js camera-frustum culling for every scene mesh.
+// v70: combine camera-frustum culling with selected-distance object culling.
 scene.traverse(object=>{if(object.isMesh)object.frustumCulled=true;});
+buildDistanceCullList();updateDistanceCulling(performance.now(),true);
 renderer.setAnimationLoop(animate);
 window.addEventListener('resize',()=>{
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
