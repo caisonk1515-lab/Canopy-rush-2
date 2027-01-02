@@ -793,16 +793,26 @@ function updatePlayer(dt,time,xrFrame){
  armPivots[0].rotation.x=-swing*.55;armPivots[1].rotation.x=swing*.55;
  if(renderer.xr.isPresenting){
   for(let i=0;i<2;i++){
+   // Floating VR arms: wrist follows the controller, while both arm sections
+   // keep fixed lengths and extend backward from that controller. No shoulder
+   // anchor or maximum-reach clamp, so the arms never pull or stretch from torso.
    const handWorld=new THREE.Vector3();
-   controllers[i].updateMatrixWorld(true);controllers[i].getWorldPosition(handWorld);
+   const handWorldQ=new THREE.Quaternion();
+   controllers[i].updateMatrixWorld(true);
+   controllers[i].getWorldPosition(handWorld);
+   controllers[i].getWorldQuaternion(handWorldQ);
    const hand=avatar.worldToLocal(handWorld);
-   const shoulder=new THREE.Vector3(i===0?-.31:.31,PLAYER_HEIGHT*.80,0);
-   const reach=hand.clone().sub(shoulder);
-   if(reach.length()>.72)hand.copy(shoulder).add(reach.normalize().multiplyScalar(.72));
-   const elbow=shoulder.clone().lerp(hand,.52);elbow.z-=.035;
-   placeLimb(armParts[i].upper,shoulder,elbow);
-   placeLimb(armParts[i].forearm,elbow,hand);
-   handMeshes[i].position.copy(hand);
+   const avatarWorldQ=avatar.getWorldQuaternion(new THREE.Quaternion());
+   const handQ=avatarWorldQ.invert().multiply(handWorldQ);
+   const armDirection=new THREE.Vector3(0,0,1).applyQuaternion(handQ).normalize();
+   const wrist=hand.clone();
+   const forearmStart=wrist.clone().addScaledVector(armDirection,.07);
+   const forearmEnd=wrist.clone().addScaledVector(armDirection,.31);
+   const upperStart=wrist.clone().addScaledVector(armDirection,.29);
+   const upperEnd=wrist.clone().addScaledVector(armDirection,.55);
+   placeLimb(armParts[i].forearm,forearmStart,forearmEnd);
+   placeLimb(armParts[i].upper,upperStart,upperEnd);
+   handMeshes[i].position.copy(wrist);
   }
  }else{
   for(let i=0;i<2;i++){
