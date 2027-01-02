@@ -74,7 +74,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v64</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v65</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
@@ -95,10 +95,14 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v64</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v65</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
    <article class="update-entry">
-    <article class="update-entry">
+<article class="update-entry">
+     <div class="update-entry-head"><span class="update-version">v65</span><span class="update-label">Quest performance + visibility</span></div>
+     <p>Quest optimization: stronger view-frustum culling is explicitly enabled for scene meshes, fewer dynamic lights, simpler pipe and rounded-box geometry, lower dust count, and a lighter VR render scale. Desktop visuals are unchanged.</p>
+    </article>
+        <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v64</span><span class="update-label">Quest performance</span></div>
     <p>Further Quest 2 optimization: reduced the VR render scale, disabled real-time shadows on standalone VR, and removed expensive bump-map shading while preserving surface color textures. Desktop graphics are unchanged.</p>
    </article>
@@ -164,11 +168,11 @@ const camera = new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.05,100);
 // Quest 2 benefits more from a steady frame rate than expensive desktop-quality AA.
 const isMobileVR=matchMedia('(pointer:coarse)').matches;
 const renderer = new THREE.WebGLRenderer({antialias:!isMobileVR,powerPreference:'high-performance'});
-const realisticPixelRatio=Math.min(devicePixelRatio,isMobileVR?.72:1.5);
+const realisticPixelRatio=Math.min(devicePixelRatio,isMobileVR?.65:1.5);
 renderer.setPixelRatio(realisticPixelRatio);
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
-renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMapping=isMobileVR?THREE.NoToneMapping:THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.08;
 renderer.useLegacyLights=false;
 // Quest GPU budget: remove the expensive real-time shadow pass on standalone VR.
@@ -176,7 +180,7 @@ renderer.shadowMap.enabled=!isMobileVR;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.xr.enabled=true;
 try{renderer.xr.setReferenceSpaceType('local-floor')}catch(e){}
-try{if(isMobileVR)renderer.xr.setFramebufferScaleFactor(.72)}catch(e){}
+try{if(isMobileVR)renderer.xr.setFramebufferScaleFactor(.65)}catch(e){}
 document.body.insertBefore(renderer.domElement,document.body.firstChild);
 
 scene.add(new THREE.HemisphereLight(0xc5d9e5,0x111a20,.82));
@@ -184,7 +188,7 @@ const mainLight=new THREE.DirectionalLight(0xdce8ec,2.0);mainLight.position.set(
 mainLight.shadow.mapSize.set(isMobileVR?1024:2048,isMobileVR?1024:2048);
 mainLight.shadow.camera.left=-23;mainLight.shadow.camera.right=23;mainLight.shadow.camera.top=28;mainLight.shadow.camera.bottom=-28;
 mainLight.shadow.bias=-.00025;mainLight.shadow.radius=isMobileVR?2:3;scene.add(mainLight);
-const playerLight=new THREE.PointLight(0x9bd9d0,1.4,13);playerLight.position.set(0,2.2,15);scene.add(playerLight);
+const playerLight=new THREE.PointLight(0x9bd9d0,isMobileVR?.55:1.4,isMobileVR?8:13);playerLight.position.set(0,2.2,15);scene.add(playerLight);
 
 const mat=(color,rough=.82,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
 function makeSurfaceTexture(base,accent,kind='concrete'){
@@ -363,7 +367,7 @@ const hitboxDebug=new THREE.Group();scene.add(hitboxDebug);hitboxDebug.visible=f
 function addBox(name,x,y,z,w,h,d,material,solid=true){
  const minSide=Math.min(w,h,d);
  const bevel=Math.max(.001,Math.min(.16,minSide*.20));
- const geometry=new RoundedBoxGeometry(w,h,d,6,bevel);
+ const geometry=new RoundedBoxGeometry(w,h,d,isMobileVR?3:6,bevel);
  const mesh=new THREE.Mesh(geometry,material);
  mesh.castShadow=true;mesh.receiveShadow=true;
  mesh.position.set(x,y,z);mesh.name=name;scene.add(mesh);
@@ -374,7 +378,7 @@ function addBox(name,x,y,z,w,h,d,material,solid=true){
  }
  return mesh;
 }
-const floor=new THREE.Mesh(new THREE.PlaneGeometry(36,48,12,16),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.05;floor.receiveShadow=true;scene.add(floor);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(36,48,isMobileVR?1:12,isMobileVR?1:16),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-.05;floor.receiveShadow=true;scene.add(floor);
 for(let x=-16;x<=16;x+=4){
  const line=new THREE.Mesh(new THREE.BoxGeometry(.025,.008,46),new THREE.MeshBasicMaterial({color:0x69777a,transparent:true,opacity:.5}));
  line.position.set(x,.002,0);scene.add(line);
@@ -428,7 +432,7 @@ addBox('generator',10,.9,7,1.6,1.8,1.5,lockerMat);
 const pipeMat=mat(0x718187,.38,.62);applyTexture(pipeMat,metalTex,1.2,3,.018);
 function addPipe(points,radius=.075){
  const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
- const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,40,radius,8,false),pipeMat);
+ const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,isMobileVR?18:40,radius,isMobileVR?6:8,false),pipeMat);
  mesh.castShadow=true;scene.add(mesh);
 }
 for(const side of [-1,1]){
@@ -461,13 +465,14 @@ for(let x of [-12,-3,6,14]){
   lens.rotation.x=-Math.PI/2;lens.position.set(x,3.972,z);scene.add(lens);
   const core=new THREE.Mesh(new THREE.PlaneGeometry(1.25,.12),fixtureCoreMat);
   core.rotation.x=-Math.PI/2;core.position.set(x,3.968,z);scene.add(core);
-  const light=new THREE.PointLight(0xbad5dd,1.7,10);light.position.set(x,3.75,z);scene.add(light);
+  // Quest keeps the emissive fixture but skips 16 expensive dynamic point lights.
+  if(!isMobileVR){const light=new THREE.PointLight(0xbad5dd,1.7,10);light.position.set(x,3.75,z);scene.add(light);}
  }
 }
 for(const p of [[-6,3.6,-1],[6,3.6,1],[0,3.6,-19]]){
  const beacon=new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),new THREE.MeshBasicMaterial({color:0xff533f}));
  beacon.position.set(...p);scene.add(beacon);
- const light=new THREE.PointLight(0xff3322,.8,6);light.position.copy(beacon.position);scene.add(light);
+ if(!isMobileVR){const light=new THREE.PointLight(0xff3322,.8,6);light.position.copy(beacon.position);scene.add(light);}
 }
 
 // Environmental art pass: layered grime, water stains, service conduits and warning details.
@@ -506,8 +511,9 @@ for(const side of [-1,1]){
 }
 
 // A restrained dust layer catches facility lighting without heavy post-processing.
-const dustPositions=new Float32Array((isMobileVR?100:220)*3);
-for(let i=0;i<(isMobileVR?100:220);i++){
+const dustCount=isMobileVR?40:220;
+const dustPositions=new Float32Array(dustCount*3);
+for(let i=0;i<dustCount;i++){
  dustPositions[i*3]=-16+Math.random()*32;
  dustPositions[i*3+1]=.35+Math.random()*3.45;
  dustPositions[i*3+2]=-22+Math.random()*44;
@@ -1128,6 +1134,8 @@ function animate(time,xrFrame){
  }
  renderer.render(scene,camera);
 }
+// v65: enable Three.js camera-frustum culling for every scene mesh.
+scene.traverse(object=>{if(object.isMesh)object.frustumCulled=true;});
 renderer.setAnimationLoop(animate);
 window.addEventListener('resize',()=>{
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
