@@ -724,7 +724,7 @@ function updatePlayer(dt,time){
  horizontalVelocity.lerp(desired,blend);
  if(input.lengthSq()<.01&&horizontalVelocity.length()<.04)horizontalVelocity.set(0,0,0);
  const dx=horizontalVelocity.x*dt,dz=horizontalVelocity.z*dt;
- moveActor(player.position,dx,dz,trackedBodyHeight,player.position.y);
+ moveActor(player.position,dx,dz,PLAYER_RADIUS,trackedBodyHeight,player.position.y);
  const previousFeet=player.position.y;
  verticalVelocity=Math.max(verticalVelocity-GRAVITY*dt,-MAX_FALL);
  player.position.y+=verticalVelocity*dt;
