@@ -74,7 +74,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v57</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v58</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
@@ -95,8 +95,12 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v57</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v58</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v58</span><span class="update-label">hotfix</span></div>
+    <p>Fixed a startup crash in the v57 graphics update by correcting the Three.js geometry constructor references.</p>
+   </article>
    <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v57</span><span class="update-label">graphics</span></div>
     <p>Added illuminated facility signs, security and generator displays, generator vents and exhaust hardware, floor service grates, and ceiling cable trays. Built with lightweight meshes and procedural display textures for Quest performance.</p>
@@ -537,7 +541,7 @@ addControlScreen(-10,1.45,5.43,Math.PI,'SECURITY','CAM FEED 03','#ffb85c');
 // Add ventilation louvers, exhaust stacks, bolts and a cable run to the generator.
 const ventDark=mat(0x111b20,.72,.35),boltMat=new THREE.MeshStandardMaterial({color:0xb5c1be,metalness:.82,roughness:.27});
 for(let n=0;n<7;n++){
- const slat=new THREE.Mesh(new BoxGeometry(.48,.035,.035),ventDark);
+ const slat=new THREE.Mesh(new THREE.BoxGeometry(.48,.035,.035),ventDark);
  slat.position.set(9.48,.55+n*.105,6.16);scene.add(slat);
 }
 for(const x of [9.48,10.52]){
@@ -555,14 +559,14 @@ addPipe([[10.75,1.18,7.35],[11.05,1.18,7.55],[11.2,.72,7.8],[11.2,.25,8.2]],.035
 // Recessed service grates add a second material and stronger scale cues to the floor.
 const grateBaseMat=mat(0x111a20,.9,.3),grateRailMat=mat(0x76878a,.48,.72);
 function addFloorGrate(x,z,w=1.65,d=.82){
- const base=new THREE.Mesh(new BoxGeometry(w,.045,d),grateBaseMat);base.position.set(x,.012,z);scene.add(base);
+ const base=new THREE.Mesh(new THREE.BoxGeometry(w,.045,d),grateBaseMat);base.position.set(x,.012,z);scene.add(base);
  const count=9;
  for(let i=0;i<count;i++){
-  const rail=new THREE.Mesh(new BoxGeometry(.035,.032,d-.12),grateRailMat);
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(.035,.032,d-.12),grateRailMat);
   rail.position.set(x-w*.42+i*(w*.84/(count-1)),.047,z);rail.castShadow=true;scene.add(rail);
  }
  for(const side of [-1,1]){
-  const rail=new THREE.Mesh(new BoxGeometry(w,.035,.045),trimMat);
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(w,.035,.045),trimMat);
   rail.position.set(x,.047,z+side*(d-.12)/2);scene.add(rail);
  }
 }
@@ -570,9 +574,9 @@ addFloorGrate(-2.9,9.2);addFloorGrate(3.1,-10.8);addFloorGrate(0,-2.0,1.1,.62);
 
 // Extra ceiling cable trays and brackets add depth above the corridor.
 for(const z of [-18,-6,6,18]){
- const tray=new THREE.Mesh(new BoxGeometry(26,.095,.22),darkWall);tray.position.set(0,3.88,z);tray.castShadow=true;scene.add(tray);
+ const tray=new THREE.Mesh(new THREE.BoxGeometry(26,.095,.22),darkWall);tray.position.set(0,3.88,z);tray.castShadow=true;scene.add(tray);
  for(const x of [-12,-6,0,6,12]){
-  const bracket=new THREE.Mesh(new BoxGeometry(.09,.28,.28),trimMat);bracket.position.set(x,3.72,z);scene.add(bracket);
+  const bracket=new THREE.Mesh(new THREE.BoxGeometry(.09,.28,.28),trimMat);bracket.position.set(x,3.72,z);scene.add(bracket);
  }
 }
 
