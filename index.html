@@ -238,7 +238,7 @@ function updateScare(now){
   $('scareFlash').classList.remove('active','burst');
  }
 }
-const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.48,5,10),playerMat);torso.position.set(0,1.08,0);avatar.add(torso);
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.48,5,10),playerMat);torso.position.set(0,.92,0);avatar.add(torso);
 const baseTorsoY=torso.position.y;
 const belt=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.12,24),trimMat);belt.position.set(0,.82,0);avatar.add(belt);
 // No visible player head: the headset camera is the player's viewpoint.
