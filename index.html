@@ -74,7 +74,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v65</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v66</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
@@ -84,10 +84,10 @@ canvas{display:block;width:100%;height:100%}
  <div id="card">
   <div class="eyebrow">facility run • night shift</div>
   <div class="title">DON'T GET<br><em>CAUGHT.</em></div>
-  <p class="intro">A sealed research facility. Flickering lights, stained concrete, metal corridors, and something moving in the dark. Find 3 power fuses and escape before it catches you.</p>
+  <p class="intro">A sealed research facility. Flickering lights, stained concrete, metal corridors, and something moving in the dark. Find 3 power fuses, explore the expanded facility, and escape before it catches you.</p>
   <div class="buttons"><button class="btn primary" id="playBtn">PLAY</button><button class="btn secondary" id="vrBtn">ENTER VR</button></div>
   <div class="instructions">
-   <div class="tip"><b>VR MOVE</b><span>Use the left thumbstick to move. Press and hold the left stick down to sprint.</span></div>
+   <div class="tip"><b>VR MOVE</b><span>Use the left stick to move and hold it down to sprint. Swing either controller to punch monsters.</span></div>
    <div class="tip"><b>VR BODY</b><span>Your legs follow your movement. Real head tracking moves your view, not your in-game feet.</span></div>
    <div class="tip"><b>DESKTOP</b><span>WASD move, mouse look, Shift sprint, R reset.</span></div>
   </div>
@@ -95,11 +95,15 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v65</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v66</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
    <article class="update-entry">
 <article class="update-entry">
-     <div class="update-entry-head"><span class="update-version">v65</span><span class="update-label">Quest performance + visibility</span></div>
+ <article class="update-entry">
+     <div class="update-entry-head"><span class="update-version">v66</span><span class="update-label">Combat + expanded facility</span></div>
+     <p>Added controller-swing punching, monster health bars, red damage flashes, and new north/south facility wings. Quest performance includes less frequent monster line-of-sight checks and fewer dynamic monster lights.</p>
+    </article>
+        <div class="update-entry-head"><span class="update-version">v65</span><span class="update-label">Quest performance + visibility</span></div>
      <p>Quest optimization: stronger view-frustum culling is explicitly enabled for scene meshes, fewer dynamic lights, simpler pipe and rounded-box geometry, lower dust count, and a lighter VR render scale. Desktop visuals are unchanged.</p>
     </article>
         <article class="update-entry">
@@ -415,6 +419,24 @@ function doorFrame(x,z,orientation='z'){
 }
 doorFrame(-6,0,'x');doorFrame(6,0,'x');doorFrame(0,24,'z');doorFrame(0,-24,'z');
 
+ // v66 adds connected north and south facility wings beyond the original perimeter.
+ for(const z of [-36,36]){
+  const wingFloor=new THREE.Mesh(new THREE.PlaneGeometry(36,24),floorMat);wingFloor.rotation.x=-Math.PI/2;wingFloor.position.set(0,-.05,z);wingFloor.receiveShadow=true;scene.add(wingFloor);
+  addBox('expanded west perimeter',-18,2,z,.5,4,24,wallMat);
+  addBox('expanded east perimeter',18,2,z,.5,4,24,wallMat);
+ }
+ addBox('far north wall left',-10,2,-48,16,4,.5,wallMat);
+ addBox('far north wall right',10,2,-48,16,4,.5,wallMat);
+ addBox('far south wall left',-10,2,48,16,4,.5,wallMat);
+ addBox('far south wall right',10,2,48,16,4,.5,wallMat);
+ addBox('north wing storage A',-12,.75,-34,2.4,1.5,2,crateMat);
+ addBox('north wing locker',12,1,-32,1.2,2,1.2,lockerMat);
+ addBox('north wing generator',-11,.9,-42,1.8,1.8,1.6,lockerMat);
+ addBox('south wing storage B',12,.75,34,2.4,1.5,2,crateMat);
+ addBox('south wing locker',-12,1,32,1.2,2,1.2,lockerMat);
+ addBox('south wing workbench',10,.55,42,3,.9,1.1,lockerMat);
+
+
 // Facility props with matching collision boxes.
 addBox('storage crate A',-12,.72,-15,2.0,1.44,1.7,crateMat);
 addBox('storage crate B',-9,.52,-8,1.3,1.04,1.3,crateMat);
@@ -624,11 +646,11 @@ for(const z of [-18,-6,6,18]){
 }
 
 // Exit gate is at the north opening. Collect all fuses to unlock it.
-addBox('exit door left',-2.35,1.65,-23.7,.18,3.3,.18,trimMat,false);
-addBox('exit door right',2.35,1.65,-23.7,.18,3.3,.18,trimMat,false);
-const exitPanel=addBox('exit door panel',0,1.55,-23.72,4.5,3.1,.12,warningMat,false);
+addBox('exit door left',-2.35,1.65,-47.7,.18,3.3,.18,trimMat,false);
+addBox('exit door right',2.35,1.65,-47.7,.18,3.3,.18,trimMat,false);
+const exitPanel=addBox('exit door panel',0,1.55,-47.72,4.5,3.1,.12,warningMat,false);
 const exitLamp=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),new THREE.MeshBasicMaterial({color:0xff4838}));
-exitLamp.position.set(0,3.45,-23.45);scene.add(exitLamp);
+exitLamp.position.set(0,3.45,-47.45);scene.add(exitLamp);
 
 // Fuses use a sphere/capsule-sized pickup radius, independent of render glow.
 const fuses=[];
@@ -686,8 +708,14 @@ function makeMonster(index,x,z){
  }
  const debug=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.48,.48,2.15,16)),new THREE.LineBasicMaterial({color:0xff6655}));
  debug.position.y=1.075;root.add(debug);debug.visible=false;
- const light=new THREE.PointLight(0xff3527,.55,4);light.position.set(0,1.8,-.2);root.add(light);
- monsters.push({root,index,spawnX:x,spawnZ:z,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug,armPivots,legPivots,headPivot,shell,chest,eyes});
+ if(!isMobileVR){const light=new THREE.PointLight(0xff3527,.55,4);light.position.set(0,1.8,-.2);root.add(light);}
+ 
+ const healthBar=new THREE.Group();healthBar.position.set(0,2.62,0);root.add(healthBar);
+ const barBack=new THREE.Mesh(new THREE.PlaneGeometry(1.18,.13),new THREE.MeshBasicMaterial({color:0x101418,transparent:true,opacity:.9,depthWrite:false}));
+ const barFill=new THREE.Mesh(new THREE.PlaneGeometry(1.08,.075),new THREE.MeshBasicMaterial({color:0x63e58c,depthWrite:false}));
+ healthBar.add(barBack,barFill);barFill.position.set(-.54,0,.012);
+ const flashMeshes=[];root.traverse(o=>{if(o.isMesh&&(o.material===monsterMat||o.material===monsterDark))flashMeshes.push({mesh:o,material:o.material});});
+ monsters.push({root,index,spawnX:x,spawnZ:z,radius:.48,height:2.15,patrol:patrols[index],target:0,speed:1.35,chaseSpeed:2.75,phase:index*2.1,debug,armPivots,legPivots,headPivot,shell,chest,eyes,health:100,maxHealth:100,alive:true,healthBar,barFill,flashMeshes,flashUntil:0,nextSightCheck:0,canSee:false});
 }
 
 makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
@@ -722,7 +750,13 @@ function getActorPosition(target=new THREE.Vector3()){
  return target.copy(player.position).add(trackedRoomOffset);
 }
 function resetMonsters(){
- for(const m of monsters){m.root.position.set(m.spawnX,0,m.spawnZ);m.target=0;}
+ for(const m of monsters){
+  m.root.position.set(m.spawnX,0,m.spawnZ);m.target=0;
+  m.health=m.maxHealth;m.alive=true;m.root.visible=true;m.healthBar.visible=false;
+  m.barFill.scale.x=1;m.barFill.position.x=-.54;m.flashUntil=0;m.nextSightCheck=0;
+  for(const item of m.flashMeshes)item.mesh.material=item.material;
+ }
+ $('threats').textContent=String(monsters.length);
 }
 function resetPlayer(){
  player.position.set(0,0,19);
@@ -734,7 +768,7 @@ function resetPlayer(){
   if(!fuse.group.parent)scene.add(fuse.group);
  }
  exitPanel.material=warningMat;exitLamp.material.color.set(0xff4838);
- status('Find 3 fuses and reach the north exit.');
+ status('Find 3 fuses and reach the far north exit.');
  toast('Facility reset.');
 }
 $('resetBtn').addEventListener('click',resetPlayer);
@@ -1043,10 +1077,17 @@ function moveMonster(monster,dx,dz,dt){
  }
 }
 function updateMonsters(dt,time){
+ const p=getActorPosition();
+ const cameraWorldQ=camera.getWorldQuaternion(new THREE.Quaternion());
  for(const m of monsters){
-  const p=getActorPosition(),mp=m.root.position;
+  if(!m.alive)continue;
+  const mp=m.root.position;
   const dx=p.x-mp.x,dz=p.z-mp.z,dist=Math.hypot(dx,dz);
-  const canSee=dist<12&&lineOfSight(mp,p);
+  if(time>=m.nextSightCheck){m.canSee=dist<12&&lineOfSight(mp,p);m.nextSightCheck=time+220;}
+  const canSee=m.canSee;
+  m.healthBar.visible=dist<10;
+  if(m.healthBar.visible)m.healthBar.quaternion.copy(cameraWorldQ);
+  if(m.flashUntil&&time>=m.flashUntil){for(const item of m.flashMeshes)item.mesh.material=item.material;m.flashUntil=0;}
   let tx,tz,speed;
   if(canSee){tx=p.x;tz=p.z;speed=m.chaseSpeed;}
   else{
@@ -1082,6 +1123,41 @@ function updateMonsters(dt,time){
  }
 }
 
+
+const previousPunchHands=[null,null],punchCooldown=[0,0];
+const damageFlashMaterial=new THREE.MeshBasicMaterial({color:0xff2424});
+function updatePunching(time,dt){
+ if(!renderer.xr.isPresenting)return;
+ for(let hand=0;hand<2;hand++){
+  const tracked=trackedArmRoots[hand];
+  if(!tracked.visible)continue;
+  const now=tracked.position.clone(),previous=previousPunchHands[hand];
+  previousPunchHands[hand]=now;
+  if(!previous||time<punchCooldown[hand]||dt<=0)continue;
+  const velocity=now.clone().sub(previous).multiplyScalar(1/dt),speed=velocity.length();
+  if(speed<1.35)continue;
+  let target=null,targetDist=Infinity;
+  for(const m of monsters){
+   if(!m.alive)continue;
+   const toMonster=m.root.position.clone().add(new THREE.Vector3(0,1.12,0)).sub(now);
+   const distance=toMonster.length();
+   if(distance>1.05||distance<.001)continue;
+   if(velocity.dot(toMonster.normalize())<speed*.18)continue;
+   if(distance<targetDist){target=m;targetDist=distance;}
+  }
+  if(target){
+   target.health=Math.max(0,target.health-25);
+   const ratio=target.health/target.maxHealth;
+   target.barFill.scale.x=ratio;target.barFill.position.x=-.54+(1-ratio)*.54;
+   target.barFill.material.color.set(ratio>.5?0x63e58c:ratio>.25?0xffbd55:0xff554f);
+   for(const item of target.flashMeshes)item.mesh.material=damageFlashMaterial;
+   target.flashUntil=time+1000;punchCooldown[hand]=time+380;
+   toast(target.health>0?'HIT! Monster health: '+target.health+'%':'MONSTER DEFEATED');
+   if(target.health<=0){target.alive=false;target.root.visible=false;$('threats').textContent=String(monsters.filter(m=>m.alive).length);}
+  }
+ }
+}
+
 function updateFuses(time){
  for(const f of fuses){
   if(f.taken)continue;
@@ -1096,7 +1172,7 @@ function updateFuses(time){
 }
 function updateExit(){
  const p=getActorPosition();
- const nearExit=Math.abs(p.x)<2.4&&p.z<-21.2;
+ const nearExit=Math.abs(p.x)<2.4&&p.z<-45.2;
  if(nearExit&&score===3&&!finished){
   finished=true;toast('ESCAPED — facility unlocked!');
   status('You escaped the facility. Press RESET to play again.');
@@ -1121,6 +1197,7 @@ function animate(time,xrFrame){
  }
  if(playing&&!finished&&!caughtUntil){
   updatePlayer(dt,time,xrFrame);
+  updatePunching(time,dt);
   updateMonsters(dt,time);
   if(!caughtUntil){updateFuses(time);updateExit();}
  }
