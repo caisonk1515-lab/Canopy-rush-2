@@ -74,7 +74,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v61</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v62</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
@@ -95,11 +95,11 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v61</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v62</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
    <article class="update-entry">
-    <div class="update-entry-head"><span class="update-version">v61</span><span class="update-label">cleanup</span></div>
-    <p>Removed the graphics mode toggle. The game now keeps its existing enhanced graphics as the single default presentation.</p>
+    <div class="update-entry-head"><span class="update-version">v62</span><span class="update-label">hotfix</span></div>
+    <p>Fixed a startup animation error left behind after removing the graphics mode toggle. Restored the normal render scale and kept the existing enhanced graphics.</p>
    </article>
    <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v59</span><span class="update-label">graphics</span></div>
@@ -1093,7 +1093,7 @@ function updateExit(){
 
 function animate(time,xrFrame){
  const dt=Math.min(.035,prevTime?(time-prevTime)/1000:.016);prevTime=time;
- if(graphicsMode==='realistic')dust.rotation.y=Math.sin(time*.00012)*.012;
+ dust.rotation.y=Math.sin(time*.00012)*.012;
  readXRInput();
  // Process the respawn BEFORE enemy updates so a nearby monster cannot keep
  // extending the caught timer and prevent the player from returning to spawn.
@@ -1120,7 +1120,7 @@ function animate(time,xrFrame){
 renderer.setAnimationLoop(animate);
 window.addEventListener('resize',()=>{
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
- renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(graphicsMode==='blocky'?Math.min(devicePixelRatio,.72):realisticPixelRatio);
+ renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(realisticPixelRatio);
 });
 if(!navigator.xr)status('Open this HTTPS page in Meta Quest Browser for VR. Desktop preview is ready.');
 
