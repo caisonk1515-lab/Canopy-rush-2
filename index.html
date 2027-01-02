@@ -239,6 +239,7 @@ function updateScare(now){
  }
 }
 const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.48,5,10),playerMat);torso.position.set(0,1.08,0);avatar.add(torso);
+const baseTorsoY=torso.position.y;
 const belt=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.12,24),trimMat);belt.position.set(0,.82,0);avatar.add(belt);
 // Visible head mirrors the headset's live local pose.
 const playerHead=new THREE.Group();avatar.add(playerHead);
@@ -495,6 +496,7 @@ const horizontalVelocity=new THREE.Vector3();
 let verticalVelocity=0;
 const PLAYER_RADIUS=.31,PLAYER_HEIGHT=1.72,GRAVITY=15,MAX_FALL=22;
 const WALK_SPEED=3.3,SPRINT_SPEED=6.8;
+let trackedBodyHeight=PLAYER_HEIGHT; // updated from the live local-floor headset pose
 let sprintHeld=false,touchSprintHeld=false,xrJumpHeld=false;
 let touchStart=null,lookTouch=null,moveInput={x:0,y:0};
 
@@ -702,6 +704,14 @@ function getViewForward(){
  return f.normalize();
 }
 function updatePlayer(dt,time){
+ // local-floor reports the headset's real height above the floor, including crouching and standing.
+ if(renderer.xr.isPresenting){
+  const xrView=renderer.xr.getCamera(camera),headWorld=new THREE.Vector3();
+  xrView.getWorldPosition(headWorld);player.updateMatrixWorld(true);
+  const headLocal=player.worldToLocal(headWorld);
+  if(Number.isFinite(headLocal.y)&&headLocal.y>.65&&headLocal.y<2.5)
+   trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(headLocal.y+.08,1.0,2.15),14,dt);
+ }else trackedBodyHeight=PLAYER_HEIGHT;
  const input=getMovementInput();
  if(input.length()>1)input.normalize();
  const forward=getViewForward();
@@ -714,7 +724,7 @@ function updatePlayer(dt,time){
  horizontalVelocity.lerp(desired,blend);
  if(input.lengthSq()<.01&&horizontalVelocity.length()<.04)horizontalVelocity.set(0,0,0);
  const dx=horizontalVelocity.x*dt,dz=horizontalVelocity.z*dt;
- moveActor(player.position,dx,dz,PLAYER_RADIUS,PLAYER_HEIGHT,player.position.y);
+ moveActor(player.position,dx,dz,trackedBodyHeight,player.position.y);
  const previousFeet=player.position.y;
  verticalVelocity=Math.max(verticalVelocity-GRAVITY*dt,-MAX_FALL);
  player.position.y+=verticalVelocity*dt;
@@ -731,6 +741,9 @@ function updatePlayer(dt,time){
  }
  avatar.visible=true;
  avatar.position.set(0,0,0);
+ const bodyRatio=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.62,1.22);
+ torso.scale.y=bodyRatio;torso.position.y=.82+(baseTorsoY-.82)*bodyRatio;
+ belt.position.y=.82+(bodyRatio-1)*.12;
  const headView=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
  const headWorld=new THREE.Vector3(),headWorldQ=new THREE.Quaternion(),avatarWorldQ=new THREE.Quaternion();
  headView.getWorldPosition(headWorld);headView.getWorldQuaternion(headWorldQ);
@@ -747,7 +760,7 @@ function updatePlayer(dt,time){
    const handWorld=new THREE.Vector3();
    controllers[i].updateMatrixWorld(true);controllers[i].getWorldPosition(handWorld);
    const hand=avatar.worldToLocal(handWorld);
-   const shoulder=new THREE.Vector3(i===0?-.31:.31,1.38,0);
+   const shoulder=new THREE.Vector3(i===0?-.31:.31,trackedBodyHeight*.80,0);
    const reach=hand.clone().sub(shoulder);
    if(reach.length()>.72)hand.copy(shoulder).add(reach.normalize().multiplyScalar(.72));
    const elbow=shoulder.clone().lerp(hand,.52);elbow.z-=.035;
@@ -811,7 +824,7 @@ function updateMonsters(dt,time){
   m.eyes.forEach(e=>e.scale.y=blink);
   // Capsule hitbox collision against the player's body capsule.
   if(playing&&!finished&&!caughtUntil&&time>invulnerableUntil&&dist<m.radius+PLAYER_RADIUS&&
-     player.position.y<m.height&&player.position.y+PLAYER_HEIGHT>0){
+     player.position.y<m.height&&player.position.y+trackedBodyHeight>0){
    caughtUntil=time+1200;
    horizontalVelocity.set(0,0,0);verticalVelocity=0;
    triggerScare(time);
