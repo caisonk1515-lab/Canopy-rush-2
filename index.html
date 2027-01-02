@@ -360,6 +360,10 @@ for(let i=0;i<2;i++){
  const vrHand=new THREE.Mesh(new THREE.SphereGeometry(.085,14,12),skinMat);
  trackedArm.add(vrUpper,vrForearm,vrHand);
  trackedArmRoots.push(trackedArm);
+ const heldTool=new THREE.Group();heldTool.name='held-equipment';heldTool.visible=false;trackedArm.add(heldTool);
+ const toolBody=new THREE.Mesh(new THREE.CylinderGeometry(.035,.045,.42,9),new THREE.MeshStandardMaterial({color:0x7b929c,metalness:.72,roughness:.3}));toolBody.rotation.x=Math.PI/2;toolBody.position.z=-.27;heldTool.add(toolBody);
+ const toolGrip=new THREE.Mesh(new THREE.CylinderGeometry(.052,.052,.14,9),new THREE.MeshStandardMaterial({color:0x263a43,roughness:.7}));toolGrip.rotation.x=Math.PI/2;toolGrip.position.z=-.04;heldTool.add(toolGrip);
+ trackedArm.userData.heldTool=heldTool;
 }
 const armUp=new THREE.Vector3(0,1,0);
 function placeLimb(mesh,a,b){
@@ -1084,6 +1088,7 @@ function updatePlayer(dt,time,xrFrame){
    controllers[i].getWorldPosition(trackedArm.position);
    controllers[i].getWorldQuaternion(trackedArm.quaternion);
    trackedArm.visible=true;
+   resolveTrackedHand(i);
   }
  }else{
   for(const trackedArm of trackedArmRoots)trackedArm.visible=false;
@@ -1161,6 +1166,18 @@ function updateMonsters(dt,time){
 
 let equippedTool='BARE HANDS';
 const previousPunchHands=[null,null],punchCooldown=[0,0];
+const handContactRadius=.115,toolContactRadius=.105;
+const _normal=new THREE.Vector3();
+function resolveSphereFromBoxes(point,radius){
+ for(let pass=0;pass<2;pass++)for(const box of solidBoxes){
+  const qx=THREE.MathUtils.clamp(point.x,box.x-box.hx,box.x+box.hx),qy=THREE.MathUtils.clamp(point.y,box.minY,box.maxY),qz=THREE.MathUtils.clamp(point.z,box.z-box.hz,box.z+box.hz);
+  _normal.set(point.x-qx,point.y-qy,point.z-qz);const d=_normal.length();if(d<radius){if(d<1e-5){const px=Math.min(Math.abs(point.x-(box.x-box.hx)),Math.abs(box.x+box.hx-point.x)),py=Math.min(Math.abs(point.y-box.minY),Math.abs(box.maxY-point.y)),pz=Math.min(Math.abs(point.z-(box.z-box.hz)),Math.abs(box.z+box.hz-point.z));if(px<=py&&px<=pz)_normal.set(point.x<box.x?-1:1,0,0);else if(py<=pz)_normal.set(0,point.y<(box.minY+box.maxY)/2?-1:1,0);else _normal.set(0,0,point.z<box.z?-1:1);_normal.normalize();point.addScaledVector(_normal,radius+.002);}else point.addScaledVector(_normal,(radius-d+.002)/d);}
+ }
+}
+function resolveSphereFromMonsters(point,radius){let touched=null;for(let pass=0;pass<3;pass++)for(const m of monsters){if(!m.alive)continue;const zones=[[0,1.03,0,.43],[0,1.72,-.08,.34],[0,1.23,.02,.39]];for(const [x,y,z,r] of zones){_normal.set(point.x-m.root.position.x-x,point.y-y,point.z-m.root.position.z-z);const min=radius+r,d=_normal.length();if(d<min){if(d<1e-5)_normal.set(0,0,1);else _normal.multiplyScalar(1/d);point.addScaledVector(_normal,min-d+.003);touched=m;}}}return touched;}
+function getContactPoint(hand){const root=trackedArmRoots[hand];if(equippedTool==='STUN BATON'&&root.userData.heldTool.visible)return root.position.clone().add(new THREE.Vector3(0,0,-.51).applyQuaternion(root.quaternion));return root.position.clone();}
+function resolveTrackedHand(hand){const root=trackedArmRoots[hand],tool=root.userData.heldTool;tool.visible=equippedTool!=='BARE HANDS';const handPoint=root.position.clone();resolveSphereFromBoxes(handPoint,handContactRadius);resolveSphereFromMonsters(handPoint,handContactRadius);root.position.copy(handPoint);if(equippedTool==='STUN BATON'){const tip=getContactPoint(hand),before=tip.clone();resolveSphereFromBoxes(tip,toolContactRadius);resolveSphereFromMonsters(tip,toolContactRadius);root.position.add(tip.sub(before));}}
+
 function updateEquipment(){const p=getActorPosition();for(const cache of equipmentCaches){if(cache.taken)continue;cache.item.rotation.y+=.025;cache.item.position.y=1.35+Math.sin(performance.now()*.003+cache.x)*.08;if(Math.hypot(p.x-cache.x,p.z-cache.z)<1.65){cache.taken=true;cache.cabinet.visible=false;equippedTool=cache.type;toast('FOUND IN DRAWER: '+equippedTool);status(equippedTool+' equipped. Swing near a monster.');}}}
 const damageFlashMaterial=new THREE.MeshBasicMaterial({color:0xff2424});
 function updatePunching(time,dt){
@@ -1168,7 +1185,7 @@ function updatePunching(time,dt){
  for(let hand=0;hand<2;hand++){
   const tracked=trackedArmRoots[hand];
   if(!tracked.visible)continue;
-  const now=tracked.position.clone(),previous=previousPunchHands[hand];
+  const now=getContactPoint(hand),previous=previousPunchHands[hand];
   previousPunchHands[hand]=now;
   if(!previous||time<punchCooldown[hand]||dt<=0)continue;
   const velocity=now.clone().sub(previous).multiplyScalar(1/dt),speed=velocity.length();
@@ -1178,7 +1195,7 @@ function updatePunching(time,dt){
    if(!m.alive)continue;
    const toMonster=m.root.position.clone().add(new THREE.Vector3(0,1.12,0)).sub(now);
    const distance=toMonster.length();
-   if(distance>1.05||distance<.001)continue;
+   if(distance>(equippedTool==='STUN BATON'?.72:.78)||distance<.001)continue;
    if(velocity.dot(toMonster.normalize())<speed*.18)continue;
    if(distance<targetDist){target=m;targetDist=distance;}
   }
