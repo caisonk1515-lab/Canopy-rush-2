@@ -241,12 +241,7 @@ function updateScare(now){
 const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.24,.48,5,10),playerMat);torso.position.set(0,1.08,0);avatar.add(torso);
 const baseTorsoY=torso.position.y;
 const belt=new THREE.Mesh(new THREE.CylinderGeometry(.25,.25,.12,24),trimMat);belt.position.set(0,.82,0);avatar.add(belt);
-// Visible head mirrors the headset's live local pose.
-const playerHead=new THREE.Group();avatar.add(playerHead);
-const headShell=new THREE.Mesh(new THREE.SphereGeometry(.155,20,16),skinMat);headShell.scale.set(.92,1.12,.9);playerHead.add(headShell);
-const hairCap=new THREE.Mesh(new THREE.SphereGeometry(.16,18,12),pantsMat);hairCap.scale.set(1,.48,1);hairCap.position.y=.095;playerHead.add(hairCap);
-const earL=new THREE.Mesh(new THREE.SphereGeometry(.045,10,8),skinMat),earR=earL.clone();
-earL.position.set(-.15,0,0);earR.position.set(.15,0,0);playerHead.add(earL,earR);
+// No visible player head: the headset camera is the player's viewpoint.
 const legPivots=[];
 for(let i=0;i<2;i++){
  const x=i===0?-.145:.145;
@@ -744,13 +739,7 @@ function updatePlayer(dt,time){
  const bodyRatio=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.62,1.22);
  torso.scale.y=bodyRatio;torso.position.y=.82+(baseTorsoY-.82)*bodyRatio;
  belt.position.y=.82+(bodyRatio-1)*.12;
- const headView=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
- const headWorld=new THREE.Vector3(),headWorldQ=new THREE.Quaternion(),avatarWorldQ=new THREE.Quaternion();
- headView.getWorldPosition(headWorld);headView.getWorldQuaternion(headWorldQ);
- avatar.updateMatrixWorld(true);
- playerHead.position.copy(avatar.worldToLocal(headWorld));playerHead.position.y-=.16;
- avatar.getWorldQuaternion(avatarWorldQ);playerHead.quaternion.copy(avatarWorldQ.invert().multiply(headWorldQ));
- const moving=Math.hypot(horizontalVelocity.x,horizontalVelocity.z);
+  const moving=Math.hypot(horizontalVelocity.x,horizontalVelocity.z);
  const gait=Math.min(1,moving/2.4)*(sprint?1.45:1);
  const swing=Math.sin(time*.012*(sprint?1.4:1))*0.48*gait;
  legPivots[0].rotation.x=swing;legPivots[1].rotation.x=-swing;
