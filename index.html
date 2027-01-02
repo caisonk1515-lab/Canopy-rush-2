@@ -62,7 +62,7 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
-   <button class="pill pill-btn" id="calibrateBtn" type="button">CALIBRATE HEIGHT</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
+   <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
    <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
   </div>
  </div>
@@ -191,14 +191,10 @@ camera.position.set(0,1.62,0);player.add(camera);
 const avatar=new THREE.Group();player.add(avatar);
 let calibratedAvatarScale=1;
 function calibrateHeight(){
- if(!renderer.xr.isPresenting){toast('Enter VR before calibrating height.');return;}
- const view=renderer.xr.getCamera(camera),headWorld=new THREE.Vector3();
- view.getWorldPosition(headWorld);player.updateMatrixWorld(true);
- const headLocal=player.worldToLocal(headWorld);
- if(!Number.isFinite(headLocal.y)||headLocal.y<.7||headLocal.y>2.4){toast('Headset tracking not ready. Try again.');return;}
- calibratedAvatarScale=THREE.MathUtils.clamp(headLocal.y/1.62,.78,1.22);
+ if(!renderer.xr.isPresenting){toast('Height automatically calibrates in Quest VR.');return;}
+ calibratedAvatarScale=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.58,1.28);
  avatar.scale.set(1,calibratedAvatarScale,1);
- toast('Height calibrated.');
+ toast('Automatic body height calibrated.');
 }
 $('calibrateBtn').addEventListener('click',calibrateHeight);
 // Scare face is attached to the headset camera so it fills the view briefly in VR.
@@ -712,12 +708,16 @@ function updatePlayer(dt,time,xrFrame){
    const head=viewerPose.transform.position;
    if(Number.isFinite(head.x)&&Number.isFinite(head.y)&&Number.isFinite(head.z)&&head.y>.65&&head.y<2.5){
     trackedRoomOffset.set(head.x,0,head.z);
-    trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(head.y+.08,1.0,2.15),14,dt);
+    // Floor-relative headset height estimates standing body height. Smooth both
+    // the measured height and avatar scale to avoid jitter when the user moves.
+    const measuredBodyHeight=THREE.MathUtils.clamp(head.y+.10,1.0,2.15);
+    trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,measuredBodyHeight,10,dt);
    }
   }
  }else if(!renderer.xr.isPresenting){
   trackedRoomOffset.set(0,0,0);
   trackedBodyHeight=PLAYER_HEIGHT;
+  calibratedAvatarScale=1;
  }
  const input=getMovementInput();
  if(input.length()>1)input.normalize();
@@ -752,13 +752,16 @@ function updatePlayer(dt,time,xrFrame){
   }
  }
  avatar.visible=true;
- // Move the body with the physical headset offset so the player cannot walk out of it.
+ // Scale the complete avatar from the feet so short/tall players get matching
+ // legs, torso and arms while the headset camera remains untouched.
+ const targetAvatarScale=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.58,1.28);
+ calibratedAvatarScale=THREE.MathUtils.damp(calibratedAvatarScale,targetAvatarScale,10,dt);
+ avatar.scale.set(1,calibratedAvatarScale,1);
  avatar.position.set(trackedRoomOffset.x,0,trackedRoomOffset.z);
- playerHitbox.position.x=trackedRoomOffset.x;
- playerHitbox.position.z=trackedRoomOffset.z;
- const bodyRatio=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.62,1.22);
- torso.scale.y=bodyRatio;torso.position.y=.82+(baseTorsoY-.82)*bodyRatio;
- belt.position.y=.82+(bodyRatio-1)*.12;
+ playerHitbox.position.set(trackedRoomOffset.x,PLAYER_HEIGHT*calibratedAvatarScale*.5,trackedRoomOffset.z);
+ playerHitbox.scale.y=calibratedAvatarScale;
+ torso.position.y=baseTorsoY;
+ belt.position.y=.82;
   const moving=Math.hypot(horizontalVelocity.x,horizontalVelocity.z);
  const gait=Math.min(1,moving/2.4)*(sprint?1.45:1);
  const swing=Math.sin(time*.012*(sprint?1.4:1))*0.48*gait;
@@ -769,7 +772,7 @@ function updatePlayer(dt,time,xrFrame){
    const handWorld=new THREE.Vector3();
    controllers[i].updateMatrixWorld(true);controllers[i].getWorldPosition(handWorld);
    const hand=avatar.worldToLocal(handWorld);
-   const shoulder=new THREE.Vector3(i===0?-.31:.31,trackedBodyHeight*.80,0);
+   const shoulder=new THREE.Vector3(i===0?-.31:.31,PLAYER_HEIGHT*.80,0);
    const reach=hand.clone().sub(shoulder);
    if(reach.length()>.72)hand.copy(shoulder).add(reach.normalize().multiplyScalar(.72));
    const elbow=shoulder.clone().lerp(hand,.52);elbow.z-=.035;
@@ -779,7 +782,7 @@ function updatePlayer(dt,time,xrFrame){
   }
  }else{
   for(let i=0;i<2;i++){
-   const shoulder=new THREE.Vector3(i===0?-.31:.31,1.38,0);
+   const shoulder=new THREE.Vector3(i===0?-.31:.31,PLAYER_HEIGHT*.80,0);
    const elbow=new THREE.Vector3(i===0?-.42:.42,1.08+Math.sin(time*.012+i*Math.PI)*.06,.02);
    const hand=new THREE.Vector3(i===0?-.43:.43,.91+Math.sin(time*.012+i*Math.PI)*.09,-.03);
    placeLimb(armParts[i].upper,shoulder,elbow);placeLimb(armParts[i].forearm,elbow,hand);handMeshes[i].position.copy(hand);
