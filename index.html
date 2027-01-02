@@ -258,7 +258,8 @@ for(let i=0;i<2;i++){
 // Articulated arms with controller-grip tracking in VR.
 const armPivots=[],armParts=[],handMeshes=[];
 const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];
-controllers.forEach(controller=>scene.add(controller));
+// Keep tracked controller poses in the same XR/player coordinate space as the headset.
+controllers.forEach(controller=>player.add(controller));
 for(let i=0;i<2;i++){
  const upper=new THREE.Mesh(new THREE.CapsuleGeometry(.072,.30,5,10),playerMat);
  const forearm=new THREE.Mesh(new THREE.CapsuleGeometry(.061,.28,5,10),playerMat);
