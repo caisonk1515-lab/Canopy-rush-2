@@ -74,9 +74,8 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v60</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v61</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
-   <button class="pill pill-btn" id="graphicsBtn" type="button" title="Switch between enhanced realistic graphics and normal smooth graphics">GRAPHICS: REALISTIC</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
    <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
@@ -96,11 +95,11 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v60</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v61</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
    <article class="update-entry">
-    <div class="update-entry-head"><span class="update-version">v60</span><span class="update-label">graphics settings</span></div>
-    <p>Corrected the graphics toggle. NORMAL keeps the original smooth models and textures; REALISTIC enables the extra lighting and atmosphere. No voxel or block-shaped models.</p>
+    <div class="update-entry-head"><span class="update-version">v61</span><span class="update-label">cleanup</span></div>
+    <p>Removed the graphics mode toggle. The game now keeps its existing enhanced graphics as the single default presentation.</p>
    </article>
    <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v59</span><span class="update-label">graphics</span></div>
@@ -680,33 +679,7 @@ makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
 const playerHitbox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.31,.31,1.72,12)),new THREE.LineBasicMaterial({color:0x85f5ce}));
 playerHitbox.position.y=.86;player.add(playerHitbox);playerHitbox.visible=false;
 
-// Graphics mode switches between the enhanced lighting pass and the original smooth, textured look.
-// Both modes keep rounded geometry and surface textures; "normal" is not a block/voxel style.
-let graphicsMode='realistic';
-try{
- const savedGraphics=localStorage.getItem('facilityRunGraphics');
- graphicsMode=savedGraphics==='normal'||savedGraphics==='blocky'?'normal':'realistic';
-}catch(e){}
-const graphicsButton=$('graphicsBtn');
-function setGraphicsMode(mode,notify=true){
- graphicsMode=mode==='normal'?'normal':'realistic';
- // Keep the same smooth models and materials in both modes. Normal only disables
- // the extra atmospheric lighting effects so Quest can use the simpler original look.
- const enhanced=graphicsMode==='realistic';
- renderer.shadowMap.enabled=enhanced;
- mainLight.castShadow=enhanced;
- dust.visible=enhanced;
- renderer.toneMapping=enhanced?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
- renderer.toneMappingExposure=enhanced?1.08:1;
- renderer.setPixelRatio(enhanced?realisticPixelRatio:Math.min(devicePixelRatio,1.1));
- graphicsButton.textContent='GRAPHICS: '+(enhanced?'REALISTIC':'NORMAL');
- graphicsButton.title='Switch between enhanced realistic graphics and normal smooth graphics';
- graphicsButton.setAttribute('aria-pressed',String(enhanced));
- try{localStorage.setItem('facilityRunGraphics',graphicsMode);}catch(e){}
- if(notify)toast(enhanced?'Realistic graphics enabled.':'Normal graphics enabled.');
-}
-graphicsButton.addEventListener('click',()=>setGraphicsMode(graphicsMode==='realistic'?'normal':'realistic'));
-setGraphicsMode(graphicsMode,false);
+// Keep the existing enhanced graphics as the single default presentation.
 
 let playing=false,finished=false,caughtUntil=0,invulnerableUntil=0,desktopYaw=0,desktopPitch=0,pointerLocked=false,prevTime=0,score=0;
 const keys={};
