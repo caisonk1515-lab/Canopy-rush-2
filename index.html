@@ -492,7 +492,6 @@ let verticalVelocity=0;
 const PLAYER_RADIUS=.31,PLAYER_HEIGHT=1.72,GRAVITY=15,MAX_FALL=22;
 const WALK_SPEED=3.3,SPRINT_SPEED=6.8;
 let trackedBodyHeight=PLAYER_HEIGHT; // updated from the live local-floor headset pose
-const trackedHeadOffset=new THREE.Vector3(); // real-world room-scale movement relative to the virtual player
 let sprintHeld=false,touchSprintHeld=false,xrJumpHeld=false;
 let touchStart=null,lookTouch=null,moveInput={x:0,y:0};
 
@@ -707,8 +706,6 @@ function updatePlayer(dt,time){
   const headLocal=player.worldToLocal(headWorld);
   if(Number.isFinite(headLocal.y)&&headLocal.y>.65&&headLocal.y<2.5){
    trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(headLocal.y+.08,1.0,2.15),14,dt);
-   // Keep the visible body directly beneath the real headset as the player walks around physically.
-   trackedHeadOffset.set(headLocal.x,0,headLocal.z);
   }
  }else trackedBodyHeight=PLAYER_HEIGHT;
  const input=getMovementInput();
@@ -739,7 +736,8 @@ function updatePlayer(dt,time){
   }
  }
  avatar.visible=true;
- avatar.position.set(renderer.xr.isPresenting?trackedHeadOffset.x:0,0,renderer.xr.isPresenting?trackedHeadOffset.z:0);
+ // Keep the body at the same origin as the VR camera/player rig to preserve first-person view.
+ avatar.position.set(0,0,0);
  const bodyRatio=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.62,1.22);
  torso.scale.y=bodyRatio;torso.position.y=.82+(baseTorsoY-.82)*bodyRatio;
  belt.position.y=.82+(bodyRatio-1)*.12;
