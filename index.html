@@ -74,11 +74,11 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v66</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v67</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
-   <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
+   <label class="pill" for="renderDistance">VIEW <select id="renderDistance" aria-label="Render distance"><option value="24">LOW</option><option value="42" selected>MEDIUM</option><option value="75">HIGH</option><option value="180">MAX</option></select></label><button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
   </div>
  </div>
  <div id="card">
@@ -95,12 +95,12 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v66</span></h2>
-   <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v67</span></h2>
+   <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p><article class="update-entry"><div class="update-entry-head"><span class="update-version">v67</span><span class="update-label">expansion</span></div><p>Added a much larger research complex, extra roaming creatures, equipment caches in drawers, and adjustable view distance.</p></article>
    <article class="update-entry">
 <article class="update-entry">
  <article class="update-entry">
-     <div class="update-entry-head"><span class="update-version">v66</span><span class="update-label">Combat + expanded facility</span></div>
+     <div class="update-entry-head"><span class="update-version">v67</span><span class="update-label">Combat + expanded facility</span></div>
      <p>Added controller-swing punching, monster health bars, red damage flashes, and new north/south facility wings. Quest performance includes less frequent monster line-of-sight checks and fewer dynamic monster lights.</p>
     </article>
         <div class="update-entry-head"><span class="update-version">v65</span><span class="update-label">Quest performance + visibility</span></div>
@@ -168,7 +168,11 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!updatesPanel.hidde
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101820);
 scene.fog = new THREE.Fog(0x101820,19,49);
-const camera = new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.05,100);
+const camera = new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.05,42);
+const renderDistanceSelect=document.getElementById('renderDistance');
+function setRenderDistance(value){const far=Number(value)||42;camera.far=far;camera.updateProjectionMatrix();scene.fog=new THREE.Fog(0x101820,far*.62,far);}
+renderDistanceSelect.addEventListener('change',()=>{setRenderDistance(renderDistanceSelect.value);toast('Render distance: '+renderDistanceSelect.options[renderDistanceSelect.selectedIndex].text);});
+setRenderDistance(renderDistanceSelect.value);
 // Quest 2 benefits more from a steady frame rate than expensive desktop-quality AA.
 const isMobileVR=matchMedia('(pointer:coarse)').matches;
 const renderer = new THREE.WebGLRenderer({antialias:!isMobileVR,powerPreference:'high-performance'});
@@ -419,7 +423,7 @@ function doorFrame(x,z,orientation='z'){
 }
 doorFrame(-6,0,'x');doorFrame(6,0,'x');doorFrame(0,24,'z');doorFrame(0,-24,'z');
 
- // v66 adds connected north and south facility wings beyond the original perimeter.
+ // v67 adds connected north and south facility wings beyond the original perimeter.
  for(const z of [-36,36]){
   const wingFloor=new THREE.Mesh(new THREE.PlaneGeometry(36,24),floorMat);wingFloor.rotation.x=-Math.PI/2;wingFloor.position.set(0,-.05,z);wingFloor.receiveShadow=true;scene.add(wingFloor);
   addBox('expanded west perimeter',-18,2,z,.5,4,24,wallMat);
@@ -429,6 +433,29 @@ doorFrame(-6,0,'x');doorFrame(6,0,'x');doorFrame(0,24,'z');doorFrame(0,-24,'z');
  addBox('far north wall right',10,2,-48,16,4,.5,wallMat);
  addBox('far south wall left',-10,2,48,16,4,.5,wallMat);
  addBox('far south wall right',10,2,48,16,4,.5,wallMat);
+ // v67: four large connected research sectors extend both wings.
+ for(const sign of [-1,1]){
+  for(let section=0;section<4;section++){
+   const centerZ=sign*(60+section*24);
+   const slab=new THREE.Mesh(new THREE.PlaneGeometry(36,24),floorMat);slab.rotation.x=-Math.PI/2;slab.position.set(0,-.052,centerZ);slab.receiveShadow=true;scene.add(slab);
+   addBox('deep sector west wall',-18,2,centerZ,.5,4,24,wallMat);addBox('deep sector east wall',18,2,centerZ,.5,4,24,wallMat);
+   if(section<3){const bulk=sign*(72+section*24);addBox('bulkhead left',-10,2,bulk,16,4,.45,wallMat);addBox('bulkhead right',10,2,bulk,16,4,.45,wallMat);}
+   for(let k=0;k<3;k++)addBox('sector storage crate',(k-1)*9,.7,centerZ+(k%2?4:-4),2.1,1.4,1.8,crateMat);
+   addBox('sector locker',13,1,centerZ+7,1.3,2,1.2,lockerMat);addBox('sector console',-12,.85,centerZ-7,2.2,1.7,1.3,lockerMat);
+  }
+  const end=sign*156;addBox('deep sector end left',-10,2,end,16,4,.5,wallMat);addBox('deep sector end right',10,2,end,16,4,.5,wallMat);
+ }
+ // Drawer caches contain fictional, non-lethal tools with arcade-style effects.
+ const equipmentCaches=[];
+ function addEquipmentCache(x,z,type){
+  const cabinet=new THREE.Group();cabinet.position.set(x,0,z);scene.add(cabinet);
+  const body=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.05,.8),lockerMat);body.position.y=.53;cabinet.add(body);
+  const drawer=new THREE.Mesh(new THREE.BoxGeometry(1.32,.32,.08),trimMat);drawer.position.set(0,.72,-.43);cabinet.add(drawer);
+  const handle=new THREE.Mesh(new THREE.BoxGeometry(.32,.045,.07),boltMat);handle.position.set(0,.72,-.49);cabinet.add(handle);
+  const item=new THREE.Mesh(new THREE.OctahedronGeometry(.24,0),new THREE.MeshBasicMaterial({color:type==='PULSE GAUNTLET'?0x76dcff:0xbaff86}));item.position.set(0,1.35,0);cabinet.add(item);
+  equipmentCaches.push({cabinet,item,type,x,z,taken:false});
+ }
+ addEquipmentCache(-12,-62,'STUN BATON');addEquipmentCache(12,-110,'PULSE GAUNTLET');addEquipmentCache(-12,62,'STUN BATON');addEquipmentCache(12,110,'PULSE GAUNTLET');
  addBox('north wing storage A',-12,.75,-34,2.4,1.5,2,crateMat);
  addBox('north wing locker',12,1,-32,1.2,2,1.2,lockerMat);
  addBox('north wing generator',-11,.9,-42,1.8,1.8,1.6,lockerMat);
@@ -719,6 +746,12 @@ function makeMonster(index,x,z){
 }
 
 makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
+// Eight extra creatures patrol the expanded sectors.
+for(let n=0;n<8;n++){
+ const sign=n%2===0?-1:1,sector=Math.floor(n/2),z=sign*(34+sector*30),x=(n%3-1)*11;
+ patrols.push([[x,z],[x+3,z+5],[x,z+10],[x-3,z+5]]);makeMonster(3+n,x,z);
+}
+
 
 // Player body collision capsule and visible body. Hitbox toggle shows collider outlines.
 const playerHitbox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.31,.31,1.72,12)),new THREE.LineBasicMaterial({color:0x85f5ce}));
@@ -756,7 +789,7 @@ function resetMonsters(){
   m.barFill.scale.x=1;m.barFill.position.x=-.54;m.flashUntil=0;m.nextSightCheck=0;
   for(const item of m.flashMeshes)item.mesh.material=item.material;
  }
- $('threats').textContent=String(monsters.length);
+ $('threats').textContent=String(monsters.filter(m=>m.alive).length);
 }
 function resetPlayer(){
  player.position.set(0,0,19);
@@ -768,6 +801,7 @@ function resetPlayer(){
   if(!fuse.group.parent)scene.add(fuse.group);
  }
  exitPanel.material=warningMat;exitLamp.material.color.set(0xff4838);
+ for(const cache of equipmentCaches){cache.taken=false;cache.cabinet.visible=true;}equippedTool='BARE HANDS';
  status('Find 3 fuses and reach the far north exit.');
  toast('Facility reset.');
 }
@@ -1124,7 +1158,9 @@ function updateMonsters(dt,time){
 }
 
 
+let equippedTool='BARE HANDS';
 const previousPunchHands=[null,null],punchCooldown=[0,0];
+function updateEquipment(){const p=getActorPosition();for(const cache of equipmentCaches){if(cache.taken)continue;cache.item.rotation.y+=.025;cache.item.position.y=1.35+Math.sin(performance.now()*.003+cache.x)*.08;if(Math.hypot(p.x-cache.x,p.z-cache.z)<1.65){cache.taken=true;cache.cabinet.visible=false;equippedTool=cache.type;toast('FOUND IN DRAWER: '+equippedTool);status(equippedTool+' equipped. Swing near a monster.');}}}
 const damageFlashMaterial=new THREE.MeshBasicMaterial({color:0xff2424});
 function updatePunching(time,dt){
  if(!renderer.xr.isPresenting)return;
@@ -1146,7 +1182,7 @@ function updatePunching(time,dt){
    if(distance<targetDist){target=m;targetDist=distance;}
   }
   if(target){
-   target.health=Math.max(0,target.health-25);
+   target.health=Math.max(0,target.health-(equippedTool==='PULSE GAUNTLET'?50:equippedTool==='STUN BATON'?40:25));
    const ratio=target.health/target.maxHealth;
    target.barFill.scale.x=ratio;target.barFill.position.x=-.54+(1-ratio)*.54;
    target.barFill.material.color.set(ratio>.5?0x63e58c:ratio>.25?0xffbd55:0xff554f);
@@ -1196,6 +1232,7 @@ function animate(time,xrFrame){
   status('Respawned at the entrance. Your fuses are safe.');toast('RESPAWNED');
  }
  if(playing&&!finished&&!caughtUntil){
+  updateEquipment();
   updatePlayer(dt,time,xrFrame);
   updatePunching(time,dt);
   updateMonsters(dt,time);
