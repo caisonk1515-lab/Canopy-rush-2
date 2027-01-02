@@ -701,11 +701,11 @@ function getViewForward(){
 function updatePlayer(dt,time){
  // local-floor reports the headset's real height above the floor, including crouching and standing.
  if(renderer.xr.isPresenting){
-  const xrView=renderer.xr.getCamera(camera),headWorld=new THREE.Vector3();
-  xrView.getWorldPosition(headWorld);player.updateMatrixWorld(true);
-  const headLocal=player.worldToLocal(headWorld);
-  if(Number.isFinite(headLocal.y)&&headLocal.y>.65&&headLocal.y<2.5){
-   trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(headLocal.y+.08,1.0,2.15),14,dt);
+  // WebXR updates the base camera's local transform relative to the player rig.
+  // Read that local pose directly instead of converting the XR array-camera world position.
+  const headsetHeight=camera.position.y;
+  if(Number.isFinite(headsetHeight)&&headsetHeight>.65&&headsetHeight<2.5){
+   trackedBodyHeight=THREE.MathUtils.damp(trackedBodyHeight,THREE.MathUtils.clamp(headsetHeight+.08,1.0,2.15),14,dt);
   }
  }else trackedBodyHeight=PLAYER_HEIGHT;
  const input=getMovementInput();
@@ -737,7 +737,8 @@ function updatePlayer(dt,time){
  }
  avatar.visible=true;
  // Keep the body at the same origin as the VR camera/player rig to preserve first-person view.
- avatar.position.set(0,0,0);
+ // Keep the visible body directly beneath the tracked headset in the same player-local space.
+ avatar.position.set(renderer.xr.isPresenting?camera.position.x:0,0,renderer.xr.isPresenting?camera.position.z:0);
  const bodyRatio=THREE.MathUtils.clamp(trackedBodyHeight/PLAYER_HEIGHT,.62,1.22);
  torso.scale.y=bodyRatio;torso.position.y=.82+(baseTorsoY-.82)*bodyRatio;
  belt.position.y=.82+(bodyRatio-1)*.12;
