@@ -74,9 +74,9 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
-   <div class="pill">VERSION <strong id="gameVersion">v59</strong></div>
+   <div class="pill">VERSION <strong id="gameVersion">v60</strong></div>
    <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
-   <button class="pill pill-btn" id="graphicsBtn" type="button" title="Switch between realistic and blocky graphics">GRAPHICS: REALISTIC</button>
+   <button class="pill pill-btn" id="graphicsBtn" type="button" title="Switch between enhanced realistic graphics and normal smooth graphics">GRAPHICS: REALISTIC</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
    <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
@@ -96,11 +96,15 @@ canvas{display:block;width:100%;height:100%}
  <div id="updatesPanel" hidden aria-hidden="true">
   <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
    <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
-   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v59</span></h2>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v60</span></h2>
    <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
    <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v60</span><span class="update-label">graphics settings</span></div>
+    <p>Corrected the graphics toggle. NORMAL keeps the original smooth models and textures; REALISTIC enables the extra lighting and atmosphere. No voxel or block-shaped models.</p>
+   </article>
+   <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v59</span><span class="update-label">graphics</span></div>
-    <p>Upgraded the facility look with brighter industrial light lenses, floating dust, richer surface shading, and additional atmospheric detail. Added a saved graphics setting to switch back to blocky mode.</p>
+    <p>Upgraded the facility look with brighter industrial light lenses, floating dust, richer surface shading, and additional atmospheric detail. Added a saved graphics setting.</p>
    </article>
    <article class="update-entry">
     <div class="update-entry-head"><span class="update-version">v58</span><span class="update-label">hotfix</span></div>
@@ -676,56 +680,32 @@ makeMonster(0,-13,-18);makeMonster(1,13,-18);makeMonster(2,0,-18);
 const playerHitbox=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.CylinderGeometry(.31,.31,1.72,12)),new THREE.LineBasicMaterial({color:0x85f5ce}));
 playerHitbox.position.y=.86;player.add(playerHitbox);playerHitbox.visible=false;
 
-// Graphics mode is saved locally. Blocky mode squares off beveled props, removes
-// high-detail surface maps, and lowers render resolution for a deliberately retro look.
+// Graphics mode switches between the enhanced lighting pass and the original smooth, textured look.
+// Both modes keep rounded geometry and surface textures; "normal" is not a block/voxel style.
 let graphicsMode='realistic';
-try{graphicsMode=localStorage.getItem('facilityRunGraphics')==='blocky'?'blocky':'realistic';}catch(e){}
+try{
+ const savedGraphics=localStorage.getItem('facilityRunGraphics');
+ graphicsMode=savedGraphics==='normal'||savedGraphics==='blocky'?'normal':'realistic';
+}catch(e){}
 const graphicsButton=$('graphicsBtn');
 function setGraphicsMode(mode,notify=true){
- graphicsMode=mode==='blocky'?'blocky':'realistic';
- scene.traverse(object=>{
-  if(!object.isMesh)return;
-  if(graphicsMode==='blocky'){
-   if(!object.userData.__realisticGeometry)object.userData.__realisticGeometry=object.geometry;
-   const original=object.userData.__realisticGeometry;
-   if(original?.type==='RoundedBoxGeometry'){
-    if(!object.userData.__blockyGeometry){
-     original.computeBoundingBox();
-     const size=new THREE.Vector3();original.boundingBox.getSize(size);
-     object.userData.__blockyGeometry=new THREE.BoxGeometry(size.x,size.y,size.z);
-    }
-    object.geometry=object.userData.__blockyGeometry;
-   }
-  }else if(object.userData.__realisticGeometry){
-   object.geometry=object.userData.__realisticGeometry;
-  }
-  const materials=Array.isArray(object.material)?object.material:[object.material];
-  for(const material of materials){
-   if(!material)continue;
-   if(material.bumpMap&&!material.userData.__realisticMaps)material.userData.__realisticMaps={map:material.map,bumpMap:material.bumpMap,bumpScale:material.bumpScale,roughness:material.roughness,metalness:material.metalness};
-   const saved=material.userData.__realisticMaps;
-   if(saved){
-    material.map=graphicsMode==='blocky'?null:saved.map;
-    material.bumpMap=graphicsMode==='blocky'?null:saved.bumpMap;
-    material.bumpScale=graphicsMode==='blocky'?0:saved.bumpScale;
-    material.roughness=graphicsMode==='blocky'?1:saved.roughness;
-    material.metalness=graphicsMode==='blocky'?0:saved.metalness;
-    material.needsUpdate=true;
-   }
-  }
- });
- renderer.shadowMap.enabled=graphicsMode==='realistic';
- mainLight.castShadow=graphicsMode==='realistic';
- dust.visible=graphicsMode==='realistic';
- renderer.toneMapping=graphicsMode==='realistic'?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
- renderer.toneMappingExposure=graphicsMode==='realistic'?1.08:1;
- renderer.setPixelRatio(graphicsMode==='blocky'?Math.min(devicePixelRatio,.72):realisticPixelRatio);
- graphicsButton.textContent='GRAPHICS: '+(graphicsMode==='blocky'?'BLOCKY':'REALISTIC');
- graphicsButton.setAttribute('aria-pressed',String(graphicsMode==='blocky'));
+ graphicsMode=mode==='normal'?'normal':'realistic';
+ // Keep the same smooth models and materials in both modes. Normal only disables
+ // the extra atmospheric lighting effects so Quest can use the simpler original look.
+ const enhanced=graphicsMode==='realistic';
+ renderer.shadowMap.enabled=enhanced;
+ mainLight.castShadow=enhanced;
+ dust.visible=enhanced;
+ renderer.toneMapping=enhanced?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;
+ renderer.toneMappingExposure=enhanced?1.08:1;
+ renderer.setPixelRatio(enhanced?realisticPixelRatio:Math.min(devicePixelRatio,1.1));
+ graphicsButton.textContent='GRAPHICS: '+(enhanced?'REALISTIC':'NORMAL');
+ graphicsButton.title='Switch between enhanced realistic graphics and normal smooth graphics';
+ graphicsButton.setAttribute('aria-pressed',String(enhanced));
  try{localStorage.setItem('facilityRunGraphics',graphicsMode);}catch(e){}
- if(notify)toast(graphicsMode==='blocky'?'Blocky graphics enabled.':'Realistic graphics enabled.');
+ if(notify)toast(enhanced?'Realistic graphics enabled.':'Normal graphics enabled.');
 }
-graphicsButton.addEventListener('click',()=>setGraphicsMode(graphicsMode==='realistic'?'blocky':'realistic'));
+graphicsButton.addEventListener('click',()=>setGraphicsMode(graphicsMode==='realistic'?'normal':'realistic'));
 setGraphicsMode(graphicsMode,false);
 
 let playing=false,finished=false,caughtUntil=0,invulnerableUntil=0,desktopYaw=0,desktopPitch=0,pointerLocked=false,prevTime=0,score=0;
