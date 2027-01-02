@@ -21,6 +21,19 @@ canvas{display:block;width:100%;height:100%}
 .pill strong{color:var(--lime);font-size:13px;margin-left:4px}
 .pill.sprint{color:#16241a;background:#d8ff80;border-color:#efffc2;font-weight:1000}
 .pill-btn{pointer-events:auto;cursor:pointer}
+#updatesPanel{position:fixed;inset:0;z-index:12;display:grid;place-items:center;padding:18px;background:rgba(0,5,9,.78);backdrop-filter:blur(9px);pointer-events:auto}
+#updatesPanel[hidden]{display:none}
+.updates-window{width:min(560px,calc(100vw - 30px));max-height:min(78vh,620px);overflow:auto;padding:22px;border:1px solid #d7fff02b;border-radius:20px;background:linear-gradient(145deg,rgba(8,20,28,.99),rgba(18,37,43,.98));box-shadow:0 24px 90px #000b}
+.updates-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.updates-tag{color:var(--lime);font-size:10px;font-weight:950;letter-spacing:.22em}
+.updates-close{border:1px solid #d7fff02b;border-radius:10px;padding:8px 11px;background:#d1ffe013;color:#eafff4;font-weight:850;cursor:pointer}
+.updates-window h2{font-size:27px;letter-spacing:-.04em;margin:4px 0 6px}
+.updates-subtitle{color:#a8c0b6;font-size:12px;margin:0 0 16px;line-height:1.5}
+.update-entry{padding:14px 0;border-top:1px solid #d7fff020}
+.update-entry-head{display:flex;align-items:center;gap:9px;margin-bottom:6px}
+.update-version{color:var(--lime);font-weight:1000;font-size:13px}
+.update-label{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:#93b1a7;border:1px solid #d7fff02b;border-radius:999px;padding:4px 7px}
+.update-entry p{margin:0;color:#c2d6cf;font-size:12px;line-height:1.55}
 #card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 30px));padding:26px 25px 22px;border:1px solid #d7fff02b;border-radius:23px;background:linear-gradient(145deg,rgba(8,20,28,.97),rgba(18,37,43,.95));box-shadow:0 24px 90px #000b;backdrop-filter:blur(15px);pointer-events:auto;text-align:center;transition:opacity .22s,transform .22s}
 #card.hidden{opacity:0;transform:translate(-50%,-46%) scale(.97);pointer-events:none}
 .eyebrow{color:var(--lime);font-size:10px;font-weight:900;letter-spacing:.28em;text-transform:uppercase}
@@ -61,6 +74,8 @@ canvas{display:block;width:100%;height:100%}
    <div class="pill">FUSES <strong id="fuses">0 / 3</strong></div>
    <div class="pill">THREATS <strong id="threats">3</strong></div>
    <div class="pill" id="mode">DESKTOP</div>
+   <div class="pill">VERSION <strong id="gameVersion">v56</strong></div>
+   <button class="pill pill-btn" id="updatesBtn" type="button" aria-haspopup="dialog" aria-controls="updatesPanel">UPDATE LOG</button>
    <div class="pill sprint" id="sprintPill" hidden>SPRINT</div>
    <button class="pill pill-btn" id="calibrateBtn" type="button">HEIGHT: AUTO</button><button class="pill pill-btn" id="debugBtn" type="button">HITBOXES: OFF</button>
    <button class="pill pill-btn" id="resetBtn" type="button">RESET</button>
@@ -77,6 +92,29 @@ canvas{display:block;width:100%;height:100%}
    <div class="tip"><b>DESKTOP</b><span>WASD move, mouse look, Shift sprint, R reset.</span></div>
   </div>
  </div>
+ <div id="updatesPanel" hidden aria-hidden="true">
+  <section class="updates-window" role="dialog" aria-modal="true" aria-labelledby="updatesTitle">
+   <div class="updates-top"><div class="updates-tag">FACILITY RUN • PATCH NOTES</div><button class="updates-close" id="closeUpdatesBtn" type="button">CLOSE ✕</button></div>
+   <h2 id="updatesTitle">UPDATE LOG <span class="update-version">v56</span></h2>
+   <p class="updates-subtitle">Recent changes to Facility Run: Night Shift.</p>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v56</span><span class="update-label">latest</span></div>
+    <p>Added independent VR arms. Each floating arm follows its Quest controller's tracked position and rotation without a shoulder anchor or reach-distance clamp.</p>
+   </article>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v55</span><span class="update-label">avatar</span></div>
+    <p>Added automatic standing-height calibration. The avatar scales to the initial standing measurement, while crouching no longer shrinks the whole body.</p>
+   </article>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v54</span><span class="update-label">tracking</span></div>
+    <p>Improved Quest room-scale tracking so the body and game collision position follow real headset movement while keeping the first-person camera aligned.</p>
+   </article>
+   <article class="update-entry">
+    <div class="update-entry-head"><span class="update-version">v53</span><span class="update-label">vr</span></div>
+    <p>Updated controller and player tracking, plus adjustments to the visible avatar and VR movement.</p>
+   </article>
+  </section>
+ </div>
  <div id="toast"></div>
  <div id="scareFlash" aria-hidden="true"></div>
  <div id="touchControls"><div id="stick"></div></div>
@@ -89,6 +127,16 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const $ = id => document.getElementById(id);
+const updatesPanel=$('updatesPanel');
+function setUpdatesOpen(open){
+ updatesPanel.hidden=!open;
+ updatesPanel.setAttribute('aria-hidden',String(!open));
+}
+$('updatesBtn').addEventListener('click',()=>setUpdatesOpen(true));
+$('closeUpdatesBtn').addEventListener('click',()=>setUpdatesOpen(false));
+updatesPanel.addEventListener('click',e=>{if(e.target===updatesPanel)setUpdatesOpen(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!updatesPanel.hidden)setUpdatesOpen(false);});
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101820);
 scene.fog = new THREE.Fog(0x101820,19,49);
