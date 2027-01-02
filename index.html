@@ -91,23 +91,24 @@ import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/e
 const $ = id => document.getElementById(id);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x101820);
-scene.fog = new THREE.Fog(0x101820,24,55);
+scene.fog = new THREE.Fog(0x101820,19,49);
 const camera = new THREE.PerspectiveCamera(74,innerWidth/innerHeight,.05,100);
 const renderer = new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
 renderer.setSize(innerWidth,innerHeight);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure=1.18;
+renderer.toneMappingExposure=1.08;
+renderer.useLegacyLights=false;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.xr.enabled=true;
 try{renderer.xr.setReferenceSpaceType('local-floor')}catch(e){}
 document.body.insertBefore(renderer.domElement,document.body.firstChild);
 
-scene.add(new THREE.HemisphereLight(0xc5d9e5,0x1b2830,1.35));
-const mainLight=new THREE.DirectionalLight(0xdce8ec,1.65);mainLight.position.set(-9,18,7);mainLight.castShadow=true;
-mainLight.shadow.mapSize.set(1024,1024);
+scene.add(new THREE.HemisphereLight(0xc5d9e5,0x111a20,.82));
+const mainLight=new THREE.DirectionalLight(0xdce8ec,2.0);mainLight.position.set(-9,18,7);mainLight.castShadow=true;
+mainLight.shadow.mapSize.set(2048,2048);
 mainLight.shadow.camera.left=-23;mainLight.shadow.camera.right=23;mainLight.shadow.camera.top=28;mainLight.shadow.camera.bottom=-28;
 mainLight.shadow.bias=-.00025;scene.add(mainLight);
 const playerLight=new THREE.PointLight(0x9bd9d0,1.4,13);playerLight.position.set(0,2.2,15);scene.add(playerLight);
@@ -171,7 +172,7 @@ const crateTex=makeSurfaceTexture('rgb(91,83,67)','rgb(23,22,18)','concrete');
 const fabricTex=makeSurfaceTexture('rgb(54,91,83)','rgb(19,31,29)','fabric');
 const pantsTex=makeSurfaceTexture('rgb(33,53,69)','rgb(10,16,22)','fabric');
 const skinTex=makeSurfaceTexture('rgb(40,65,59)','rgb(8,17,16)','skin');
-const floorMat=mat(0x38444a,.48,.18),wallMat=mat(0x58646a,.9),darkWall=mat(0x29343b,.94),trimMat=mat(0x9aa8a8,.48,.32);
+const floorMat=mat(0x38444a,.72,.08),wallMat=mat(0x58646a,.9),darkWall=mat(0x29343b,.94),trimMat=mat(0x9aa8a8,.48,.32);
 applyTexture(floorMat,floorTex,8,10,.055);
 applyTexture(wallMat,concreteTex,3,2,.045);
 applyTexture(darkWall,metalTex,3,2,.03);
@@ -377,6 +378,41 @@ for(const p of [[-6,3.6,-1],[6,3.6,1],[0,3.6,-19]]){
  const beacon=new THREE.Mesh(new THREE.SphereGeometry(.12,10,8),new THREE.MeshBasicMaterial({color:0xff533f}));
  beacon.position.set(...p);scene.add(beacon);
  const light=new THREE.PointLight(0xff3322,.8,6);light.position.copy(beacon.position);scene.add(light);
+}
+
+// Environmental art pass: layered grime, water stains, service conduits and warning details.
+// These decorative meshes do not change gameplay collision.
+const grimeMat=new THREE.MeshStandardMaterial({color:0x172327,roughness:1,transparent:true,opacity:.26,depthWrite:false});
+const dampMat=new THREE.MeshStandardMaterial({color:0x182b30,roughness:.16,metalness:.18,transparent:true,opacity:.48,depthWrite:false});
+const stripMat=new THREE.MeshStandardMaterial({color:0xd39a3e,roughness:.72,metalness:.12});
+const glowPanelMat=new THREE.MeshStandardMaterial({color:0xd4e4df,emissive:0x9ebbb7,emissiveIntensity:1.25,roughness:.35});
+for(let x of [-12,-3,6,14])for(let z of [-17,-5,7,18]){
+ const frame=new THREE.Mesh(new THREE.BoxGeometry(1.82,.07,.68),darkWall);frame.position.set(x,4.015,z);frame.castShadow=true;scene.add(frame);
+ const panel=new THREE.Mesh(new RoundedBoxGeometry(1.55,.035,.42,4,.025),glowPanelMat);panel.position.set(x,3.965,z);panel.castShadow=false;panel.receiveShadow=false;panel.renderOrder=2;scene.add(panel);
+}
+for(const x of [-16.9,16.9,-8.8,8.8]){
+ const pipe=new THREE.Mesh(new THREE.CylinderGeometry(.075,.075,46,10),lockerMat);pipe.rotation.x=Math.PI/2;pipe.position.set(x,3.72,0);pipe.castShadow=true;scene.add(pipe);
+ for(let z=-20;z<=20;z+=8){const bracket=new THREE.Mesh(new THREE.BoxGeometry(.22,.16,.12),trimMat);bracket.position.set(x,3.83,z);scene.add(bracket);}
+}
+for(let i=0;i<34;i++){
+ const side=i%2?-1:1,x=side*17.72,z=-21+(i*13.7)%42;
+ const stain=new THREE.Mesh(new THREE.PlaneGeometry(.45+((i*7)%5)*.12,.8+((i*11)%7)*.18),grimeMat);
+ stain.position.set(x,1.05+(i%3)*.42,z);stain.rotation.y=side*Math.PI/2;scene.add(stain);
+}
+for(let i=0;i<24;i++){
+ const x=-15+((i*17)%30),z=-21+((i*23)%42),r=.35+((i*7)%8)*.09;
+ const stain=new THREE.Mesh(new THREE.CircleGeometry(r,18),i%3===0?dampMat:grimeMat);
+ stain.rotation.x=-Math.PI/2;stain.position.set(x,-.034+(i%4)*.0005,z);stain.scale.set(1,.48+((i*3)%5)*.13,1);scene.add(stain);
+}
+for(const [x,z] of [[-6,-.15],[6,.15],[0,-23.42]])for(let n=-2;n<=2;n++){
+ const stripe=new THREE.Mesh(new THREE.BoxGeometry(.12,.018,.62),stripMat);stripe.position.set(x+n*.22,.015,z);scene.add(stripe);
+}
+for(const side of [-1,1]){
+ const conduit=new THREE.Mesh(new THREE.CylinderGeometry(.045,.045,42,8),trimMat);conduit.rotation.x=Math.PI/2;conduit.position.set(side*17.55,2.92,0);scene.add(conduit);
+ for(let z=-18;z<=18;z+=9){
+  const box=new THREE.Mesh(new RoundedBoxGeometry(.32,.42,.18,4,.035),lockerMat);box.position.set(side*17.48,2.92,z);box.castShadow=true;scene.add(box);
+  const led=new THREE.Mesh(new THREE.SphereGeometry(.035,8,6),new THREE.MeshBasicMaterial({color:z%2?0xff493d:0x8effb0}));led.position.set(side*17.37,3.0,z-.03);scene.add(led);
+ }
 }
 
 // Exit gate is at the north opening. Collect all fuses to unlock it.
@@ -693,7 +729,7 @@ function updatePlayer(dt,time){
   }
  }
  avatar.visible=true;
- avatar.position.copy(player.position);
+ avatar.position.set(0,0,0);
  const headView=renderer.xr.isPresenting?renderer.xr.getCamera(camera):camera;
  const headWorld=new THREE.Vector3(),headWorldQ=new THREE.Quaternion(),avatarWorldQ=new THREE.Quaternion();
  headView.getWorldPosition(headWorld);headView.getWorldQuaternion(headWorldQ);
